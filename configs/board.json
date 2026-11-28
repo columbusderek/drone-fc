@@ -1,0 +1,10 @@
+{
+  "squares_x": 11,
+  "squares_y": 8,
+  "square_m": 0.024,
+  "marker_m": 0.018,
+  "dictionary": "DICT_5X5_100",
+  "legacy_pattern": false,
+  "name": "PLACEHOLDER for the AndyMark am-5750 board: run tools/identify_board.py on a photo and enter the square size printed on the board",
+  "verified": false
+}

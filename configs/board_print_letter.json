@@ -1,0 +1,10 @@
+{
+  "squares_x": 9,
+  "squares_y": 7,
+  "square_m": 0.025,
+  "marker_m": 0.019,
+  "dictionary": "DICT_5X5_100",
+  "legacy_pattern": false,
+  "name": "Backup print on US Letter (225 x 175 mm board). Measure after printing and update square_m/marker_m.",
+  "verified": false
+}
