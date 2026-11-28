@@ -26,7 +26,7 @@ Library `p6v/`: `geom` (poses, projection, triangulation), `board` (ChArUco spec
 
 ## Setup
 
-PC (Windows): `setup_vision_env.bat` (repo root) makes the conda env `C:\parol6\vision\env` (Miniforge, conda-forge: python 3.11, numpy, opencv, pyserial), like the sim env; `fetch_wheels.ps1` is an offline fallback;
+PC (Windows): `setup_vision_env.bat` (repo root) makes the conda env `C:\Users\colum\miniforge3\envs\parol6-vision` (Miniforge, conda-forge: python 3.11, numpy, opencv, pyserial), like the sim env; `fetch_wheels.ps1` is an offline fallback;
 `run_vision_selftest.bat` renders a synthetic set, calibrates it and runs the tests.
 
 Jetson (JetPack): use the system OpenCV, which has GStreamer (pip wheels do not):
