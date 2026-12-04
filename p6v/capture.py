@@ -148,6 +148,8 @@ class Session:
     dets_l: list = field(default_factory=list)
     dets_r: list = field(default_factory=list)
     _hist: list = field(default_factory=list)
+    _last: dict = field(default_factory=dict)  # previous frame's left corners, kept across saves
+    _moved: bool = True                          # board moved since the last save
 
     def __post_init__(self):
         self.out = Path(self.out)
@@ -161,8 +163,15 @@ class Session:
         dl, dr = self.det.detect(left), self.det.detect(right)
         size = (left.shape[1], left.shape[0])
         st = view_stats(dl, dr, size)
+        cur = dict(zip(dl[0].tolist(), dl[1]))
+        # Motion since the last save: corner flicker on a still board can shift the novelty stats, so a second
+        # save needs real movement (median corner shift > still_px, or a wholly different corner set).
+        if not self._moved and cur and self._last:
+            d = [np.linalg.norm(cur[i] - self._last[i]) for i in cur if i in self._last]
+            self._moved = not d or float(np.median(d)) > self.still_px
+        self._last = cur
         # Stillness: common corners moved less than still_px over the last frames.
-        self._hist.append(dict(zip(dl[0].tolist(), dl[1])))
+        self._hist.append(cur)
         self._hist = self._hist[-self.still_frames:]
         still = len(self._hist) == self.still_frames and st.n_common >= self.min_common and all(
             np.median([np.linalg.norm(h[i] - self._hist[-1][i]) for i in self._hist[-1] if i in h] or [99]) < self.still_px
@@ -173,7 +182,7 @@ class Session:
             status = f'need {self.min_common}+ common corners'
         elif not still:
             status = 'hold still'
-        elif nov < self.novelty_min:
+        elif nov < self.novelty_min or not self._moved:
             status = 'move: new position/angle/distance'
         saved = False
         if force and st.n_common >= self.min_common or (auto and status == 'ok'):
@@ -191,6 +200,7 @@ class Session:
         self.dets_l.append(Detection(name, *dl))
         self.dets_r.append(Detection(name, *dr))
         self._hist = []
+        self._moved = False
         self.log.write(json.dumps(dict(index=k, t=t, n_left=st.n_left, n_right=st.n_right, n_common=st.n_common,
                                        centre=st.centre.round(3).tolist(), scale=round(st.scale, 3))) + '\n')
         self.log.flush()

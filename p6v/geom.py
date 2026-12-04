@@ -69,6 +69,14 @@ def triangulate(P1, P2, x1, x2):
 def undistort_pixels(K, dist, pixels, R=None, P=None):
     """Distorted pixels -> undistorted (and optionally rectified) pixels, or normalized coords if P is None."""
     pts = np.asarray(pixels, float).reshape(-1, 1, 2)
-    out = cv2.undistortPoints(pts, np.asarray(K, float), np.asarray(dist, float), R=R, P=P,
-                              criteria=(cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 40, 1e-10))
+    K, dist = np.asarray(K, float), np.asarray(dist, float)
+    crit = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 40, 1e-10)
+    if hasattr(cv2, "undistortPointsIter"):
+        # OpenCV 4.x (JetPack system build): the criteria overload is only bound under this name and needs
+        # explicit R and P; identity gives the same result as None (P = I -> normalized coords).
+        eye = np.eye(3)
+        out = cv2.undistortPointsIter(pts, K, dist, eye if R is None else np.asarray(R, float),
+                                      eye if P is None else np.asarray(P, float), crit)
+    else:  # OpenCV 5.x: undistortPoints takes criteria directly
+        out = cv2.undistortPoints(pts, K, dist, R=R, P=P, criteria=crit)
     return out.reshape(-1, 2)

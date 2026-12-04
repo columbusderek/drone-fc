@@ -18,7 +18,7 @@ Library `p6v/`: `geom` (poses, projection, triangulation), `board` (ChArUco spec
 
 ## Status (2026-11-27)
 
-- 11 tests pass (`python -m unittest discover -s tests -t .`), including an end-to-end synthetic run:
+- 14 tests pass (`python -m unittest discover -s tests -t .`), including an end-to-end synthetic run:
   reprojection 0.08 px, epipolar p95 0.12 px, known distance 0.03 % median; truth: focal within 0.03 %,
   baseline within 0.01 %, rotation within 0.004°.
 - `configs/board.json` is a **placeholder** until the AndyMark board is identified and its square size entered (`verified: true`).
@@ -31,6 +31,7 @@ PC (Windows): `setup_vision_env.bat` (repo root) makes the conda env `C:\Users\c
 
 Jetson (JetPack): use the system OpenCV, which has GStreamer (pip wheels do not):
 `python3 -c "import cv2; print(cv2.__version__); print('GStreamer' in cv2.getBuildInformation())"` → needs ≥ 4.7 for `cv2.aruco.CharucoDetector`.
+JetPack 6.2.1 ships OpenCV 4.8.0 with GStreamer 1.20.3; do not pip-install opencv. Its numpy (1.21) is too old: `pip3 install --user "numpy>=1.24,<2"` (stay below 2, the system cv2 is built against numpy 1.x). Self-test verified there 2026-12-04.
 
 B0266 on the Jetson — confirm on arrival, then record the working source string here:
 1. Install Arducam's driver for the Camarray HAT / OV9281; `v4l2-ctl --list-devices` and `v4l2-ctl -d /dev/video0 --list-formats-ext`.
