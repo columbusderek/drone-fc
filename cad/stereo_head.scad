@@ -1,4 +1,4 @@
-// PAROL6 stereo head v0.3: one printed part that holds the two Arducam OV9281
+// PAROL6 stereo head v0.4: one printed part that holds the two Arducam OV9281
 // camera boards (B0266 kit), the Arducam CamArray HAT (UC-512D) and the Jetson
 // Orin Nano dev kit carrier, on a captive 1/4"-20 tripod nut.  Units: mm.
 //
@@ -21,7 +21,7 @@
 //                                              carrier size, component heights;
 //                                              hole and connector positions scaled
 //                                              from its top/bottom-view figures (+-0.3)
-// >>> Values marked "CHECK" are not in those files: confirm before printing.
+// >>> Measured by the user: camera board 1.8 thick, cables ~125, Jetson M2.5 screws.
 
 part = "print";   // [print, assembly]
 
@@ -31,13 +31,15 @@ cam_z         = 40;    // camera centre height above the bed
 
 /* [Camera board, Arducam OV9281 (datasheet)] */
 cam_board     = 40;    // 40 x 40
-cam_board_t   = 1.6;
+cam_board_t   = 1.8;   // measured
 cam_hole_pitch= 34.04; // square hole pattern
 cam_hole_d    = 2.4;   // board holes are 2.1 (M2); 2.4 = M2 clearance in the bar
 lens_holder_w = 18;    // M12 holder body width
 lens_holder_h = 7;     // holder height in front of the board
 lens_ear_w    = 28;    // holder flange with its two screw ears (across x)
-lens_ear_t    = 2;     // CHECK: flange thickness on the board (must fit in cam_standoff)
+lens_ear_t    = 2;     // holder screw tabs: thickness on the board (typ. 1.5-2.5)
+lens_ear_h    = 9;     // tab height (z) incl. screw heads
+lens_relief   = 2;     // pocket in the bar's back face for the tabs (45 deg roof)
 lens_d        = 14;    // M27280M07S lens head
 lens_head_l   = 4.3;   // lens head length in front of the holder (thread fully in)
 lens_clear    = 1.5;   // clearance each side of the holder in the window
@@ -76,7 +78,7 @@ jet_under     = 4.3;   // tallest part under the carrier (spec max)
 jet_sink_h    = 25;    // module + heatsink + fan above the carrier (ghost only)
 jet_hole_u    = [4.1, 90.1];    // the four holes the dev kit's feet use: 86 x 58
 jet_hole_w    = [17.0, 75.0];
-jet_hole_d    = 2.2;   // CHECK screw size of the dev kit feet: 2.2 = M2.5 self-tap pilot, 2.5 for M3
+jet_hole_d    = 2.2;   // M2.5 screws (user): self-tap pilot
 jet_standoff  = 12;    // carrier underside height above the base top
 jet_gap       = 32;    // gap from the bar's back face to the carrier's front edge
 jack_side     = -1;    // barrel jack corner is at -x (ports face +y)
@@ -86,8 +88,8 @@ cam1_inset    = 2.6;   // its centre from the jack-side edge; it opens towards t
 cam0_from_rear= 58.8;  // the other camera connector (ghost only)
 
 /* [Cables] */
-cam_cable_len = 150;   // CHECK: camera -> HAT FPC length
-hat_cable_len = 150;   // CHECK: HAT -> Jetson FPC length
+cam_cable_len = 125;   // kit cables, measured ~125
+hat_cable_len = 125;   // kit cables, measured ~125
 fold_allow    = 10;    // extra length per run for folds and the bend into each connector
 fpc_bend      = 8;     // room needed beside a connector for the FPC to turn
 
@@ -106,8 +108,8 @@ tripod_nut_h  = 6;
 tripod_floor  = 3;     // plastic under the nut (takes the tripod screw's pull)
 tripod_boss_d = 22;
 tripod_bolt_d = 6.8;
-bed_x         = 220;   // CHECK printer bed (checks only)
-bed_y         = 220;
+bed_x         = 350;   // Creality K2 Plus (checks only)
+bed_y         = 350;
 
 $fn = 48;
 eps = 0.01;
@@ -199,6 +201,10 @@ module hat_bosses() {
 
 module holes() {
     for (cx = cam_x) window_y(cx, cam_z, -1, bar_t + 2, lens_window);             // lens windows
+    for (cx = cam_x) hull() {                                                     // relief for the holder's screw tabs
+        translate([cx - lens_ear_w/2 - 0.5, bar_t - lens_relief, cam_z - lens_ear_h/2]) cube([lens_ear_w + 1, lens_relief + 1, lens_ear_h]);
+        translate([cx - lens_ear_w/2 - 0.5, bar_t, cam_z - lens_ear_h/2]) cube([lens_ear_w + 1, 1, lens_ear_h + lens_relief]);
+    }
     for (cx = cam_x, sx = [-1, 1], sz = [-1, 1])                                  // camera M2 through, nut on the board side
         hole_y(cx + sx * cam_hole_pitch/2, cam_z + sz * cam_hole_pitch/2, -1, bar_t + cam_standoff + 2, cam_hole_d);
     for (p = hat_hole_uv) let (q = hat_xz(p))                                     // HAT: self-tap from the back
@@ -266,7 +272,7 @@ module ghosts() {
     for (cx = cam_x) {
         color("seagreen", 0.55) translate([cx - cam_board/2, cam_y, cam_z - cam_board/2]) cube([cam_board, cam_board_t, cam_board]);
         color("seagreen", 0.8)  translate([cx - 10, cam_y + cam_board_t, cam_z - cam_board/2]) cube([20, cam_back_h, 6]);
-        color("dimgray", 0.8)   translate([cx - lens_ear_w/2, cam_y - lens_ear_t, cam_z - 4]) cube([lens_ear_w, lens_ear_t, 8]);
+        color("dimgray", 0.8)   translate([cx - lens_ear_w/2, cam_y - lens_ear_t, cam_z - lens_ear_h/2]) cube([lens_ear_w, lens_ear_t, lens_ear_h]);
         color("dimgray", 0.8)   translate([cx - lens_holder_w/2, cam_y - lens_holder_h, cam_z - lens_holder_w/2]) cube([lens_holder_w, lens_holder_h, lens_holder_w]);
         color("black", 0.8)     translate([cx, cam_y - lens_holder_h, cam_z]) rotate([90, 0, 0]) cylinder(d = lens_d, h = lens_head_l);
     }
@@ -302,7 +308,8 @@ echo(str("HAT bottom z=", hat_z0, " vs base top z=", base_t, ": FPC bend room ",
 echo(str("HAT edge x=", hat_w/2, " vs camera board edge x=", baseline/2 - cam_board/2, ok(hat_w/2 + 2 < baseline/2 - cam_board/2)));
 echo(str("camera board edge x=", baseline/2 + cam_board/2, " vs gusset inner face x=", bar_w/2 - gusset_t, ok(baseline/2 + cam_board/2 < bar_w/2 - gusset_t)));
 echo(str("lens window ", lens_window, ": web to the camera bosses ", cam_hole_pitch/2 - cam_boss_d/2 - lens_window/2, ok(cam_hole_pitch/2 - cam_boss_d/2 > lens_window/2)));
-echo(str("lens holder flange ", lens_ear_t, " vs camera standoff ", cam_standoff, ok(lens_ear_t + 0.5 <= cam_standoff)));
+echo(str("lens holder tabs ", lens_ear_t, " vs room behind the bar ", cam_standoff + lens_relief, ok(lens_ear_t + 0.5 <= cam_standoff + lens_relief)));
+echo(str("tab relief edge x=", lens_ear_w/2 + 0.5, " vs camera boss edge x=", cam_hole_pitch/2 - cam_boss_d/2, ok(lens_ear_w/2 + 0.5 < cam_hole_pitch/2 - cam_boss_d/2 || lens_ear_h/2 + lens_relief < cam_hole_pitch/2 - cam_boss_d/2)));
 echo(str("lens front y=", cam_y - lens_holder_h - lens_head_l, " vs bar front y=0 (must stick out: no vignetting)", ok(cam_y - lens_holder_h - lens_head_l < 0)));
 echo(str("HAT back y=", hat_back, " vs Jetson front y=", jet_y0, " (gap ", jet_y0 - hat_back, ")", ok(jet_y0 - hat_back >= fpc_bend)));
 echo(str("Jetson lowest part z=", jet_z - jet_under, " vs tripod boss top z=", boss_top, ok(jet_z - jet_under > boss_top + 1)));
