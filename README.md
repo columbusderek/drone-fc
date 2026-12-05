@@ -46,8 +46,15 @@ B0266 on the Jetson — brought up 2026-12-05:
    read back unchanged. `exposure` (1–65523, default 681) is one control for both eyes; `frame_rate`; `trigger_mode`;
    `horizontal_flip` / `vertical_flip`. A mid-stream exposure step lands on the same frame in both halves.
 5. Fix exposure manually for calibration (no auto exposure), and lock the M12 lens focus before calibrating.
-6. Still to confirm with the cameras in the head: which half is which camera (`--swap` if reversed) and shutter sync
-   under a fast light change.
+6. Left/right: the camera on HAT connector **MIPI RX0 is the left half** of the frame (columns 0–1279), RX1 the right
+   half (lens-cover test 2026-12-05). Calibration expects the left half to be the left eye (seen from behind the head,
+   looking where the cameras look, the left eye is the +x camera in `vision/cad/stereo_head.scad`). So plug the +x camera
+   into RX0 (its cable then crosses under the HAT: ~115 mm of the ~125 mm kit cable), or keep the CAD routing and pass `--swap`.
+7. Shutter sync verified 2026-12-05 (phone flashlight toggled in front of both cameras, 50 fps, exposure 300): 16/17
+   on/off edges land on the same frame in both halves (the 17th too, one half just under the detection threshold);
+   frames caught mid-toggle show the same partial brightness in both halves (e.g. 0.61 / 0.61 of the step), so the
+   exposure windows coincide; correlation of frame-to-frame changes 0.999 at lag 0, ~0.07 at +-1 frame.
+   Data: `~/parol6/data/bringup/sync_test.csv` on the Jetson.
 
 ## Capturing a good calibration (Step 3)
 
