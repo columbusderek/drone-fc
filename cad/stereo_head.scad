@@ -37,9 +37,9 @@ cam_hole_d    = 2.4;   // board holes are 2.1 (M2); 2.4 = M2 clearance in the ba
 lens_holder_w = 18;    // M12 holder body width
 lens_holder_h = 7;     // holder height in front of the board
 lens_ear_w    = 28;    // holder flange with its two screw ears (across x)
-lens_ear_t    = 2;     // holder screw tabs: thickness on the board (typ. 1.5-2.5)
+lens_ear_t    = 4;     // holder mounting flange thickness on the board (measured ~4)
 lens_ear_h    = 9;     // tab height (z) incl. screw heads
-lens_relief   = 2;     // pocket in the bar's back face for the tabs (45 deg roof)
+lens_relief   = 2.5;   // pocket in the bar's back face for the tabs (45 deg roof)
 lens_d        = 14;    // M27280M07S lens head
 lens_head_l   = 4.3;   // lens head length in front of the holder (thread fully in)
 lens_clear    = 1.5;   // clearance each side of the holder in the window
