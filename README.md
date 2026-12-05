@@ -22,7 +22,7 @@ Library `p6v/`: `geom` (poses, projection, triangulation), `board` (ChArUco spec
   reprojection 0.08 px, epipolar p95 0.12 px, known distance 0.03 % median; truth: focal within 0.03 %,
   baseline within 0.01 %, rotation within 0.004°.
 - `configs/board.json` is a **placeholder** until the AndyMark board is identified and its square size entered (`verified: true`).
-- Not yet run on real cameras. Camera access on the Jetson must be confirmed when the kit arrives (below).
+- Camera access on the Jetson confirmed 2026-12-05 (below); calibration not yet run on real cameras.
 
 ## Setup
 
@@ -33,11 +33,21 @@ Jetson (JetPack): use the system OpenCV, which has GStreamer (pip wheels do not)
 `python3 -c "import cv2; print(cv2.__version__); print('GStreamer' in cv2.getBuildInformation())"` → needs ≥ 4.7 for `cv2.aruco.CharucoDetector`.
 JetPack 6.2.1 ships OpenCV 4.8.0 with GStreamer 1.20.3; do not pip-install opencv. Its numpy (1.21) is too old: `pip3 install --user "numpy>=1.24,<2"` (stay below 2, the system cv2 is built against numpy 1.x). Self-test verified there 2026-12-04.
 
-B0266 on the Jetson — confirm on arrival, then record the working source string here:
-1. Install Arducam's driver for the Camarray HAT / OV9281; `v4l2-ctl --list-devices` and `v4l2-ctl -d /dev/video0 --list-formats-ext`.
-2. The HAT presents both eyes as one side-by-side frame (default `--layout side_by_side`; `--swap` if left/right are reversed). If it shows two devices, use `--layout two --camera-right ...`.
-3. Prefer an 8-bit mono format (GRAY8); if only 10-bit (Y10) is offered, use a GStreamer pipeline that converts to GRAY8, e.g. `--camera "v4l2src device=/dev/video0 ! video/x-raw,format=GRAY8,width=2560,height=800 ! appsink"` (adjust to what step 1 lists).
-4. Fix exposure and gain manually for calibration (no auto exposure), and lock the M12 lens focus before calibrating.
+B0266 on the Jetson — brought up 2026-12-05:
+1. Driver: Arducam `install_full.sh -m arducam` → package `arducam-nvidia-l4t-kernel 5.15.148-tegra-36.4.4-20250703180510`
+   (its own kernel `/boot/arducam/Image`, overlay "Camera ARDUCAM Dual", boot entry `JetsonIO`; kernel hold unchanged).
+   The overlay enables both CSI connectors (2-lane each); the HAT shows up on whichever it is plugged into.
+2. One device, `/dev/video0` (`arducam-csi2 9-000c`), both eyes side by side in one frame (`--layout side_by_side`).
+   Formats: GREY, Y10, Y16 at 2560x800, 2560x720, 1280x400 (Y10/Y16 also 640x200); 5–60 fps (default 50).
+3. Working source (OpenCV 4.8 + GStreamer on the Jetson, 2560x800 GRAY8, 49.8 fps measured):
+   `--camera "v4l2src device=/dev/video0 ! video/x-raw,format=GRAY8,width=2560,height=800,framerate=50/1 ! appsink drop=true max-buffers=2"`
+   (plain `/dev/video0` also opens but OpenCV converts to 3-channel BGR and runs at ~40 fps.)
+4. Controls (`v4l2-ctl -d /dev/video0 -c ...`) take effect **only while a stream is running**; set before streaming they
+   read back unchanged. `exposure` (1–65523, default 681) is one control for both eyes; `frame_rate`; `trigger_mode`;
+   `horizontal_flip` / `vertical_flip`. A mid-stream exposure step lands on the same frame in both halves.
+5. Fix exposure manually for calibration (no auto exposure), and lock the M12 lens focus before calibrating.
+6. Still to confirm with the cameras in the head: which half is which camera (`--swap` if reversed) and shutter sync
+   under a fast light change.
 
 ## Capturing a good calibration (Step 3)
 
