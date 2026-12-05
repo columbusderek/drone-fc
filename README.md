@@ -12,8 +12,9 @@ synthetic images rendered from a known rig, and runs unchanged on the Jetson onc
 | `tools/synth_dataset.py data/synth --views 30` | Step 1 harness: renders a synthetic stereo dataset with `truth.json`; `stereo_calibrate.py` then prints a truth check. |
 | `tools/make_board.py configs/board_print_letter.json board.png` | Print-at-scale backup board. |
 | `tools/make_cube_markers.py cube_markers.png` | Print sheet of the five marker-cube labels (design: `../docs/MARKER_CUBE.md`, CAD: `cad/marker_cube_mount.scad`). |
+| `tools/focus_view.py` | Lens focusing: live view of both eyes, focus score per eye (Laplacian variance in a centre box) with peak hold and a %-of-peak bar, 1:1 centre crops, clipping warning, exposure control. On the Jetson's monitor: `~/parol6/parol6-generic/run_focus_view.sh` from a terminal on its desktop (keys `r` reset peaks, `[` `]` exposure, `1` `2` `3` ROI size, `q` quit). From the PC instead: `run_focus_view.bat` (opens http://192.168.1.98:8080). `--demo` runs without cameras. |
 
-Library `p6v/`: `geom` (poses, projection, triangulation), `board` (ChArUco spec, detection, rendering),
+Library `p6v/`: `focus` (focus score, live-view layout), `geom` (poses, projection, triangulation), `board` (ChArUco spec, detection, rendering),
 `synth` (ray-cast stereo renderer with lens distortion), `calib` (calibration + metrics), `capture` (sources, guidance).
 
 ## Status (2026-11-27)

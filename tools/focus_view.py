@@ -1,8 +1,12 @@
-"""Live view of both eyes in a web browser, with a focus score per eye, for setting the M12 lenses.
+"""Live view of both eyes with a focus score per eye, for setting the M12 lenses.
 
-Run on the Jetson (the cameras are there), view on the PC:
+On the Jetson's own monitor (from a terminal on its desktop):
+  python3 tools/focus_view.py --window             # or ~/parol6/parol6-generic/run_focus_view.sh
+  keys: r reset peaks   [ ] exposure down/up   1 2 3 ROI small/medium/large   q or Esc quit
+In a browser on the PC instead (the cameras stay on the Jetson):
   python3 tools/focus_view.py                      # B0266 side-by-side on /dev/video0
   then open http://192.168.1.98:8080 in a browser on the PC  (run_focus_view.bat does both)
+The web page is served in --window mode too.
 Dry run without cameras (any machine): python tools/focus_view.py --demo, open http://localhost:8080
 
 Focusing: point the head at a detailed, high-contrast target (the ChArUco board) at the working
@@ -81,7 +85,7 @@ class DemoSource:
         from p6v.board import BoardSpec
         from p6v.capture import SyntheticSource
         src = SyntheticSource(BoardSpec.load(str(ROOT / 'configs' / 'board.json')), frames_per_pose=1)
-        pairs = [src.read() for _ in range(12)]            # keep the pose with most detail in the centre
+        pairs = [src.read() for _ in range(4)]            # keep the pose with most detail in the centre
         self.l, self.r, _ = max(pairs, key=lambda p: min(focus_score(p[0]), focus_score(p[1])))
         self.t0 = time.time()
 
@@ -133,17 +137,58 @@ class Viewer:
             self.error = repr(e)
             print('capture stopped:', self.error, flush=True)
 
-    def jpeg(self):
+    def image(self):
         with self.lock:
             if self.pair is None:
                 return None
             l, r = self.pair
             stats = {k: dict(v) for k, v in self.stats.items() if k in ('L', 'R')}
+            sat_warn, exposure = self.stats['sat_warn'], self.stats['exposure']
         img = compose(l, r, stats, self.roi)
+        status = f"exposure {exposure if exposure is not None else '-'}   ROI {self.roi:.2f}"
+        if sat_warn:
+            status += '   HIGHLIGHTS CLIPPED: lower the exposure'
+        cv2.putText(img, status, (10, img.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 200, 255), 1, cv2.LINE_AA)
         if self.error:
             cv2.putText(img, 'CAPTURE STOPPED: ' + self.error[:80], (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+        return img
+
+    def jpeg(self):
+        img = self.image()
+        if img is None:
+            return None
         ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, self.quality])
         return buf.tobytes() if ok else None
+
+    def set_roi(self, frac):
+        self.roi = min(max(float(frac), 0.05), 1.0)
+        for tr in self.track.values():
+            tr.reset()
+        return f'ROI {self.roi:.2f}'
+
+    def window_loop(self, max_seconds=0):
+        """Draw the view in an OpenCV window (Jetson monitor). Returns when q/Esc is pressed."""
+        name = 'Stereo focus  (r reset  [ ] exposure  1 2 3 ROI  q quit)'
+        cv2.namedWindow(name, cv2.WINDOW_NORMAL)
+        t0 = time.time()
+        while self.running:
+            img = self.image()
+            if img is not None:
+                cv2.imshow(name, img)
+            k = cv2.waitKey(max(1, int(1000 / self.fps))) & 0xFF
+            if k in (ord('q'), 27) or (max_seconds and time.time() - t0 > max_seconds):
+                break
+            if k == ord('r'):
+                for tr in self.track.values():
+                    tr.reset()
+            elif k in (ord('['), ord(']')):
+                e = self.stats['exposure'] or 681
+                print(self.set_exposure(max(1, round(e * (0.7 if k == ord('[') else 1.4)))), flush=True)
+            elif k in (ord('1'), ord('2'), ord('3')):
+                self.set_roi({ord('1'): 0.2, ord('2'): 0.33, ord('3'): 0.6}[k])
+            if cv2.getWindowProperty(name, cv2.WND_PROP_VISIBLE) < 1:
+                break
+        cv2.destroyAllWindows()
 
     # ---- controls
     def v4l2(self, *args):
@@ -198,10 +243,7 @@ def make_handler(viewer):
             if u.path == '/set':
                 msg = []
                 if 'roi' in q:
-                    viewer.roi = min(max(float(q['roi'][0]), 0.05), 1.0)
-                    for tr in viewer.track.values():
-                        tr.reset()
-                    msg.append(f'ROI {viewer.roi:.2f}')
+                    msg.append(viewer.set_roi(q['roi'][0]))
                 if 'exposure' in q:
                     msg.append(viewer.set_exposure(q['exposure'][0]))
                 return self.send_text('; '.join(msg) or 'nothing set')
@@ -238,6 +280,8 @@ def main():
     ap.add_argument('--port', type=int, default=8080)
     ap.add_argument('--fps', type=float, default=15, help='stream rate to the browser')
     ap.add_argument('--roi', type=float, default=0.33, help='centre region scored, as a fraction of width/height')
+    ap.add_argument('--window', action='store_true', help="also show the view in a window (the Jetson's monitor)")
+    ap.add_argument('--max-seconds', type=float, default=0, help='quit after this long (0 = run until stopped; for tests)')
     a = ap.parse_args()
 
     if a.demo:
@@ -249,7 +293,12 @@ def main():
         device = a.device or (m.group(0) if m else None)
     viewer = Viewer(source, device, roi=a.roi, fps=a.fps)
     threading.Thread(target=viewer.grab_loop, daemon=True).start()
-    time.sleep(0.5)
+    # Touch V4L2 controls only once frames flow: the driver applies them only while streaming.
+    t0 = time.time()
+    while viewer.pair is None and viewer.error is None and time.time() - t0 < 15:
+        time.sleep(0.1)
+    if viewer.pair is None:
+        print('No frames from the camera after 15 s:', viewer.error or 'timeout', flush=True)
     if a.exposure:
         print(viewer.set_exposure(a.exposure))
     viewer.stats['exposure'] = viewer.read_exposure()
@@ -257,8 +306,14 @@ def main():
     server = ThreadingHTTPServer((a.host, a.port), make_handler(viewer))
     server.daemon_threads = True
     print(f'Focus view on http://{a.host}:{a.port}  (from the PC: http://<jetson-ip>:{a.port})  Ctrl+C stops', flush=True)
+    if a.max_seconds:
+        threading.Timer(a.max_seconds, server.shutdown).start()
     try:
-        server.serve_forever()
+        if a.window:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            viewer.window_loop(a.max_seconds)
+        else:
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
