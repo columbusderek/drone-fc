@@ -6,9 +6,12 @@ runs (nothing else may open /dev/video0 meanwhile), grabs continuously in a thre
 tracks the cube on the next N fresh frames.  It returns the averaged pose and the scatter, and saves, per
 capture, everything the cube self-calibration and the registration solve need:
 
-    <out>/capture_NN.json       request metadata (pulses, phi from the PC), averaged pose, scatter,
+    <out>[/<run>]/capture_NN.json  request metadata (pulses, phi from the PC), averaged pose, scatter,
                                 per-marker mean corner pixels per eye (+ their 1-sigma), per-frame poses
-    <out>/left_NN.png, right_NN.png   one raw frame pair (after the head's 180 deg rotation)
+    <out>[/<run>]/left_NN.png, right_NN.png   one raw frame pair (after the head's 180 deg rotation)
+
+meta["run"] (letters, digits, _ . -; the PC sends its log name, e.g. diag_home_20261206_181639) puts a
+route's captures in their own subfolder, so a later route never overwrites an earlier one's frames.
 
 Requests:
     {"cmd": "ping"}                                   -> {"ok": true, "frames": .., "pose": "<summary>"}
@@ -17,6 +20,7 @@ Requests:
             "ids_l": [..], "ids_r": [..], "rms_px": .., "still": bool, "reason": "..", "file": ".."}
 """
 import json
+import re
 import socket
 import threading
 import time
@@ -28,6 +32,7 @@ import numpy as np
 from .track import repeatability
 
 PORT = 50660
+RUN_NAME = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}')
 STILL_MM = 0.2          # a capture whose 3D scatter exceeds this was not static (arm still settling?)
 MIN_OK_FRACTION = 0.8
 
@@ -42,6 +47,14 @@ def mean_pose(Ts):
     T[:3, :3] = R
     T[:3, 3] = Ts[:, :3, 3].mean(0)
     return T
+
+
+def run_dir(out, meta):
+    """Folder for a capture: <out>/<meta['run']> for a valid run name, else <out> itself."""
+    run = (meta or {}).get('run')
+    if isinstance(run, str) and RUN_NAME.fullmatch(run) and '..' not in run:
+        return Path(out) / run
+    return Path(out)
 
 
 def static_result(poses, dets, n_wanted):
@@ -152,10 +165,12 @@ class Station:
             res.update(index=index, seconds=round(time.time() - t0, 2), meta=meta or {},
                        created=time.strftime('%Y-%m-%d %H:%M:%S'))
             name = f'capture_{index:02d}'
-            cv2.imwrite(str(self.out / f'left_{index:02d}.png'), first[0])
-            cv2.imwrite(str(self.out / f'right_{index:02d}.png'), first[1])
-            (self.out / f'{name}.json').write_text(json.dumps(res, indent=1))
-            res['file'] = str(self.out / f'{name}.json')
+            out = run_dir(self.out, meta)
+            out.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(out / f'left_{index:02d}.png'), first[0])
+            cv2.imwrite(str(out / f'right_{index:02d}.png'), first[1])
+            (out / f'{name}.json').write_text(json.dumps(res, indent=1))
+            res['file'] = str(out / f'{name}.json')
             self.print(f'capture {index}: ' + (f"ok, {res['n_ok']}/{n} frames, scatter {res['sd_3d_mm']:.3f} mm, "
                                                f"markers L{res['ids_l']} R{res['ids_r']}, {res['seconds']} s"
                                                if res['ok'] else f"FAILED: {res.get('reason')}"))

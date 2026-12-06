@@ -12,7 +12,7 @@ import numpy as np
 
 from p6v import geom
 from p6v.cube import CubeSpec
-from p6v.station import Station, mean_pose, request
+from p6v.station import Station, mean_pose, request, run_dir
 from p6v.track import CubeTracker
 from test_track import S, cube_pose, real_rig, render
 
@@ -82,6 +82,29 @@ class StationTests(unittest.TestCase):
             finally:
                 stop.set()
                 th.join(3)
+                st.close()
+
+    def test_run_dir(self):
+        self.assertEqual(run_dir('/d', {'run': 'diag_home_20261206_181639'}), Path('/d/diag_home_20261206_181639'))
+        for bad in (None, '', '../x', 'a/b', 'a\b', '..', '.hidden', 'x' * 81, 5):
+            self.assertEqual(run_dir('/d', {'run': bad}), Path('/d'), bad)
+        self.assertEqual(run_dir('/d', None), Path('/d'))
+
+    def test_each_run_keeps_its_own_captures(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = Station(BlankSource(), CubeTracker(S, real_rig()), d, printer=lambda m: None)
+            try:
+                a = st.capture(0, n=2, meta={'run': 'route_a'})
+                b = st.capture(0, n=2, meta={'run': 'route_b'})
+                c = st.capture(0, n=2)
+                self.assertEqual(Path(a['file']), Path(d) / 'route_a' / 'capture_00.json')
+                self.assertEqual(Path(b['file']), Path(d) / 'route_b' / 'capture_00.json')
+                self.assertEqual(Path(c['file']), Path(d) / 'capture_00.json')
+                for f in (a, b, c):
+                    self.assertTrue(Path(f['file']).exists())
+                    self.assertTrue((Path(f['file']).parent / 'left_00.png').exists())
+                self.assertEqual(json.loads(Path(a['file']).read_text())['meta']['run'], 'route_a')
+            finally:
                 st.close()
 
     def test_no_cube_fails_cleanly(self):
