@@ -74,8 +74,14 @@ def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
     The polarity keeps it off the label's outer edge (bright to background), which a corner window
     (CORNER_REFINE_SUBPIX) snaps to once the white rim is only a few pixels wide (~0.7 m and beyond).
     Returns None if an edge is not found cleanly."""
-    g = cv2.GaussianBlur(gray, (0, 0), 0.7).astype(np.float32)
     q = np.asarray(quad, float)
+    # Work on a crop around the marker (blurring the whole frame per marker was most of the time).
+    pad = int(search_px) + 4
+    h, w = gray.shape
+    x0, y0 = max(int(q[:, 0].min()) - pad, 0), max(int(q[:, 1].min()) - pad, 0)
+    x1, y1 = min(int(q[:, 0].max()) + pad + 2, w), min(int(q[:, 1].max()) + pad + 2, h)
+    g = cv2.GaussianBlur(gray[y0:y1, x0:x1], (0, 0), 0.7).astype(np.float32)
+    q = q - [x0, y0]
     centre = q.mean(0)
     offs = np.arange(-search_px, search_px + 1e-9, 0.25)
     lines = []
@@ -86,14 +92,18 @@ def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
         if (a + b) / 2 @ n - centre @ n < 0:
             n = -n                                              # outward
         pts = []
-        for s in np.linspace(keep[0], keep[1], n_samples):
-            p = a + s * (b - a)
-            xs, ys = p[0] + offs * n[0], p[1] + offs * n[1]
-            prof = _bilinear(g, xs, ys)
+        base = a + np.linspace(keep[0], keep[1], n_samples)[:, None] * (b - a)
+        profs = _bilinear(g, base[:, :1] + offs * n[0], base[:, 1:] + offs * n[1])   # (n_samples, len(offs))
+        for p, prof in zip(base, profs):
             d = np.diff(prof)                                   # outward derivative: + for dark -> bright
-            i = int(np.argmax(d))
-            if d[i] <= 4 or i == 0 or i == len(d) - 1:
+            # Nearest strong dark->bright step to the first estimate, not the strongest: where the label's
+            # white rim is thin or shaded, a brighter neighbouring face a pixel or two further out wins otherwise.
+            peaks = [j for j in range(1, len(d) - 1) if d[j] >= d[j - 1] and d[j] >= d[j + 1] and d[j] > 4]
+            if not peaks:
                 continue
+            strong = max(d[j] for j in peaks)
+            mid = (len(d) - 1) / 2
+            i = min((j for j in peaks if d[j] >= 0.4 * strong), key=lambda j: abs(j - mid))
             den = d[i - 1] - 2 * d[i] + d[i + 1]
             sub = 0.5 * (d[i - 1] - d[i + 1]) / den if den < 0 else 0.0
             o = (offs[i] + offs[i + 1]) / 2 + sub * 0.25
@@ -113,7 +123,7 @@ def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
         u = np.linalg.solve(A, m2 - m1)
         out.append(m1 + u[0] * d1)
     out = np.array(out)
-    return out if np.abs(out - q).max() < search_px + 1 else None
+    return out + [x0, y0] if np.abs(out - q).max() < search_px + 1 else None
 
 
 def detect(spec, gray, refine='edges'):

@@ -74,8 +74,12 @@ def _kabsch(A, B):
 
 
 class CubeTracker:
-    def __init__(self, spec, rig, min_view_cos=0.15):
+    def __init__(self, spec, rig, min_view_cos=0.15, marker_gate_px=1.0):
         self.spec, self.rig = spec, rig
+        # A marker seen by both eyes whose own four corners do not fit the model square within this RMS
+        # is left out while another good marker is in view (2026-12-05: a shaded, off-centre label on
+        # the -y face fitted at ~2 px and tripled the depth scatter).
+        self.marker_gate_px = marker_gate_px
         self.model = spec.corners()                     # {id: (4,3)} in the cube frame
         self.min_view_cos = min_view_cos                 # drop faces seen too edge-on (bad corners)
         self.P1 = np.hstack([np.eye(3), np.zeros((3, 1))])
@@ -116,33 +120,49 @@ class CubeTracker:
                         - np.vstack([dr[i] for i in dr])).ravel())
         return np.concatenate(out)
 
-    def refine(self, T, dl, dr, iters=15):
-        """Levenberg-Marquardt over a 6-vector perturbation (rotation vector, translation)."""
-        def perturb(T, p):
-            return geom.make_T(cv2.Rodrigues(p[:3])[0], p[3:]) @ T
-        r = self.residuals(T, dl, dr)
+    def _res_jac(self, rv, tv, Ml, xl, Mr, xr):
+        """Stacked residuals and their exact Jacobian w.r.t. (rvec, tvec) of T_left_target."""
+        rs, Js = [], []
+        if len(Ml):
+            px, J = cv2.projectPoints(Ml, rv, tv, self.rig.K_l, self.rig.d_l)
+            rs.append((px.reshape(-1, 2) - xl).ravel())
+            Js.append(J[:, :6])
+        if len(Mr):
+            rv3, tv3, dr3dr1, dr3dt1, _, _, dt3dr1, dt3dt1, _, _ = cv2.composeRT(rv, tv, self._rv_rl, self._tv_rl)
+            px, J = cv2.projectPoints(Mr, rv3, tv3, self.rig.K_r, self.rig.d_r)
+            Jr, Jt = J[:, :3], J[:, 3:6]
+            Js.append(np.hstack([Jr @ dr3dr1 + Jt @ dt3dr1, Jr @ dr3dt1 + Jt @ dt3dt1]))
+            rs.append((px.reshape(-1, 2) - xr).ravel())
+        return np.concatenate(rs), np.vstack(Js)
+
+    def refine(self, T, dl, dr, iters=20):
+        """Levenberg-Marquardt on the reprojection error of all corners in both eyes, over the rotation
+        vector and translation of T_left_target, with exact Jacobians from cv2.projectPoints/composeRT."""
+        if not hasattr(self, '_rv_rl'):
+            self._rv_rl, self._tv_rl = [x.reshape(3, 1) for x in geom.to_rvec(self.rig.T_rl)]
+        st = lambda d: (np.vstack([self.model[i] for i in d]) if d else np.zeros((0, 3)),
+                        np.vstack([d[i] for i in d]) if d else np.zeros((0, 2)))
+        (Ml, xl), (Mr, xr) = st(dl), st(dr)
+        rv, tv = [x.reshape(3, 1) for x in geom.to_rvec(T)]
+        r, J = self._res_jac(rv, tv, Ml, xl, Mr, xr)
         cost, lam = r @ r, 1e-3
         for _ in range(iters):
-            J = np.empty((r.size, 6))
-            for k in range(6):
-                h = 1e-7 if k < 3 else 1e-7
-                e = np.zeros(6)
-                e[k] = h
-                J[:, k] = (self.residuals(perturb(T, e), dl, dr) - r) / h
             A, g = J.T @ J, J.T @ r
             while True:
                 step = -np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-12), g)
-                Tn = perturb(T, step)
-                rn = self.residuals(Tn, dl, dr)
-                if rn @ rn < cost:
-                    T, r, cost, lam = Tn, rn, rn @ rn, max(lam / 10, 1e-9)
+                rv2, tv2 = rv + step[:3, None], tv + step[3:, None]
+                r2, J2 = self._res_jac(rv2, tv2, Ml, xl, Mr, xr)
+                if r2 @ r2 <= cost:
+                    rv, tv, r, J, lam = rv2, tv2, r2, J2, max(lam / 10, 1e-9)
+                    done = cost - r2 @ r2 < 1e-12 * max(cost, 1e-12) or np.abs(step).max() < 1e-12
+                    cost = r2 @ r2
                     break
                 lam *= 10
-                if lam > 1e6:
-                    return T, r
-            if np.abs(step).max() < 1e-10:
+                if lam > 1e8:
+                    return geom.from_rvec(rv, tv), r
+            if done:
                 break
-        return T, r
+        return geom.from_rvec(rv, tv), r
 
     def _visible(self, T, d, T_cam=None):
         """Keep markers whose face is seen at a usable angle from that camera."""
@@ -156,6 +176,28 @@ class CubeTracker:
                 keep[i] = px
         return keep
 
+    def _marker_rms(self, T, eye, i, d):
+        if eye == 'L':
+            px = geom.project(self.rig.K_l, self.rig.d_l, T, self.model[i])
+        else:
+            px = geom.project(self.rig.K_r, self.rig.d_r, self.rig.T_rl @ T, self.model[i])
+        return float(np.sqrt(np.mean(np.sum((px - d[i]) ** 2, 1))))
+
+    def marker_fit(self, T, i, dl, dr):
+        """RMS (px) of marker i fitted on its own, starting from pose T (needs both eyes)."""
+        a, b = {i: dl[i]}, {i: dr[i]}
+        _, r = self.refine(T, a, b, iters=10)
+        return float(np.sqrt(np.mean(r ** 2) * 2))
+
+    def _gate(self, T, dl, dr):
+        both = sorted(set(dl) & set(dr))
+        if len(set(dl) | set(dr)) < 2 or not both:
+            return dl, dr
+        bad = [i for i in both if self.marker_fit(T, i, dl, dr) > self.marker_gate_px]
+        if len(bad) == len(set(dl) | set(dr)):
+            return dl, dr                                   # nothing better: keep all, the residual will tell
+        return {k: v for k, v in dl.items() if k not in bad}, {k: v for k, v in dr.items() if k not in bad}
+
     # ---- all together
     def estimate(self, left, right, dets=None):
         dl, dr = dets if dets is not None else self.detect_pair(left, right)
@@ -167,7 +209,15 @@ class CubeTracker:
         dl2, dr2 = self._visible(T, dl), self._visible(T, dr, self.rig.T_rl)
         if len(dl2) + len(dr2) == 0:
             dl2, dr2 = dl, dr
+        dl2, dr2 = self._gate(T, dl2, dr2)
         T, r = self.refine(T, dl2, dr2)
+        while len(dl2) + len(dr2) > 1:                      # prune the worst marker (either eye) over the gate
+            worst = max(((eye, i, self._marker_rms(T, eye, i, d)) for eye, d in (('L', dl2), ('R', dr2)) for i in d),
+                        key=lambda w: w[2])
+            if worst[2] <= self.marker_gate_px:
+                break
+            (dl2 if worst[0] == 'L' else dr2).pop(worst[1])
+            T, r = self.refine(T, dl2, dr2)
         e = np.hypot(r[0::2], r[1::2])
         rms = float(np.sqrt(np.mean(e ** 2)))
         return CubePose(rms < 2.0, T, rms, float(e.max()), sorted(dl2), sorted(dr2), e.size, method,
