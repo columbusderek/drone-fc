@@ -87,12 +87,13 @@ class Track(unittest.TestCase):
 
     def test_single_eye_falls_back_to_pnp(self):
         rig = real_rig()
-        tr = CubeTracker(S, rig)
+        tr = CubeTracker(S, rig, allow_mono=True)
         T = cube_pose()
         dl = {i: geom.project(rig.K_l, rig.d_l, T, c) for i, c in S.corners().items() if i in (0, 3)}
         p = tr.estimate(None, None, dets=(dl, {}))
         self.assertTrue(p.ok)
-        self.assertEqual(p.method, 'pnp-L')
+        self.assertEqual(p.method, 'mono')
+        self.assertFalse(CubeTracker(S, rig).estimate(None, None, dets=(dl, {})).ok)     # default: refused
         self.assertLess(np.linalg.norm(p.T_left_target[:3, 3] - T[:3, 3]) * 1000, 0.5)
 
     def test_rendered_images(self):

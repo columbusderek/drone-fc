@@ -73,6 +73,7 @@ def main():
     ap.add_argument('--calib', default=str(ROOT / 'configs' / 'stereo_calibration.json'))
     ap.add_argument('--cube', default=str(ROOT / 'configs' / 'marker_cube.json'))
     ap.add_argument('--headless', action='store_true', help='no window (ssh)')
+    ap.add_argument('--allow-mono', action='store_true', help='accept poses from one eye only (depth ~50x worse)')
     ap.add_argument('--static', type=int, default=0, help='collect this many poses, report repeatability, quit')
     ap.add_argument('--max-seconds', type=float, default=0)
     ap.add_argument('--log', help='JSON-lines pose log (default ~/parol6/data/track_<date>_<time>.jsonl)')
@@ -82,7 +83,7 @@ def main():
     if not spec.verified:
         print(f'WARNING: {a.cube} not verified: measure a printed marker and enter marker_m (scales every distance).')
     cal = json.loads(Path(a.calib).read_text())
-    tracker = CubeTracker(spec, StereoRig.from_calibration(cal))
+    tracker = CubeTracker(spec, StereoRig.from_calibration(cal), allow_mono=a.allow_mono)
     log_path = Path(a.log) if a.log else Path.home() / 'parol6' / 'data' / f"track_{time.strftime('%Y-%m-%d_%H%M%S')}.jsonl"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = log_path.open('w')

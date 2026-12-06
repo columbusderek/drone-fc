@@ -74,8 +74,10 @@ def _kabsch(A, B):
 
 
 class CubeTracker:
-    def __init__(self, spec, rig, min_view_cos=0.15, marker_gate_px=1.0, stereo_only=True):
+    def __init__(self, spec, rig, min_view_cos=0.15, marker_gate_px=1.0, stereo_only=True, allow_mono=False):
         self.spec, self.rig = spec, rig
+        # One eye alone measures depth ~50x worse (one live frame 5.5 mm off): not a valid pose unless asked.
+        self.allow_mono = allow_mono
         self.stereo_only = stereo_only
         # A marker seen by both eyes whose own four corners do not fit the model square within this RMS
         # is left out while another good marker is in view (2026-12-05: a shaded, off-centre label on
@@ -228,8 +230,11 @@ class CubeTracker:
             T, r = self.refine(T, dl2, dr2)
         e = np.hypot(r[0::2], r[1::2])
         rms = float(np.sqrt(np.mean(e ** 2)))
-        return CubePose(rms < 2.0, T, rms, float(e.max()), sorted(dl2), sorted(dr2), e.size, method,
-                        '' if rms < 2.0 else f'residual {rms:.2f} px')
+        ok, why = rms < 2.0, '' if rms < 2.0 else f'residual {rms:.2f} px'
+        if ok and not (set(dl2) & set(dr2)) and not self.allow_mono:
+            ok, why = False, 'one eye only'
+        return CubePose(ok, T, rms, float(e.max()), sorted(dl2), sorted(dr2), e.size,
+                        method if (set(dl2) & set(dr2)) else 'mono', why)
 
 
 def repeatability(poses):
