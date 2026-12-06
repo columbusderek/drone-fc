@@ -55,8 +55,18 @@ class SyntheticSource:
 class CameraSource:
     def __init__(self, spec_left, spec_right=None, layout='side_by_side', swap=False, rotate=0):
         def open_(s):
-            cap = cv2.VideoCapture(int(s)) if str(s).isdigit() else \
-                cv2.VideoCapture(s, cv2.CAP_GSTREAMER if '!' in str(s) else cv2.CAP_ANY)
+            s = str(s)
+            if s.startswith('/dev/video') and hasattr(cv2, 'CAP_V4L2'):
+                # Direct V4L2, raw 8-bit grey (B0266: 2560x800 at 50 fps). Preferred over a GStreamer
+                # v4l2src pipeline, which stalled after ~8 s on the Jetson (2026-12-05).
+                cap = cv2.VideoCapture(s, cv2.CAP_V4L2)
+                if cap.isOpened():
+                    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'GREY'))
+                    cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)
+            elif s.isdigit():
+                cap = cv2.VideoCapture(int(s))
+            else:
+                cap = cv2.VideoCapture(s, cv2.CAP_GSTREAMER if '!' in s else cv2.CAP_ANY)
             if not cap.isOpened():
                 raise RuntimeError(f'Cannot open camera source {s!r}')
             return cap

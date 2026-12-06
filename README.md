@@ -40,9 +40,10 @@ B0266 on the Jetson — brought up 2026-12-05:
    The overlay enables both CSI connectors (2-lane each); the HAT shows up on whichever it is plugged into.
 2. One device, `/dev/video0` (`arducam-csi2 9-000c`), both eyes side by side in one frame (`--layout side_by_side`).
    Formats: GREY, Y10, Y16 at 2560x800, 2560x720, 1280x400 (Y10/Y16 also 640x200); 5–60 fps (default 50).
-3. Working source (OpenCV 4.8 + GStreamer on the Jetson, 2560x800 GRAY8, 49.8 fps measured):
-   `--camera "v4l2src device=/dev/video0 ! video/x-raw,format=GRAY8,width=2560,height=800,framerate=50/1 ! appsink drop=true max-buffers=2"`
-   (plain `/dev/video0` also opens but OpenCV converts to 3-channel BGR and runs at ~40 fps.)
+3. Source: `--camera /dev/video0`. `CameraSource` opens `/dev/video*` with OpenCV's own V4L2 backend, format GREY,
+   no RGB conversion: 2560x800 8-bit grey, 3000 frames in 60 s with no gaps. Do **not** use a GStreamer `v4l2src`
+   pipeline: on 2026-12-05 it stalled after ~385 frames (~8 s), hung ~30 s and failed, every run, while
+   `v4l2-ctl --stream-mmap` and the V4L2 backend streamed steadily (earlier the same day it had run fine).
 4. Controls (`v4l2-ctl -d /dev/video0 -c ...`) take effect **only while a stream is running**; set before streaming they
    read back unchanged. `exposure` (1–65523, default 681) is one control for both eyes; `frame_rate`; `trigger_mode`;
    `horizontal_flip` / `vertical_flip`. A mid-stream exposure step lands on the same frame in both halves.

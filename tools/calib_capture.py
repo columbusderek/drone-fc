@@ -3,7 +3,7 @@
 Examples
   python tools/calib_capture.py --synthetic --out data/calib_dryrun --auto --headless --target 30
   python tools/calib_capture.py --camera /dev/video0 --layout side_by_side --out data/calib_2026-12-05
-  python tools/calib_capture.py --camera "v4l2src device=/dev/video0 ! video/x-raw,format=GRAY8 ! appsink" ...
+  python tools/calib_capture.py --camera /dev/video0 ...   (direct V4L2 grey; not a GStreamer pipeline)
 
 Hold the board still in each new position; vary distance (0.3-1.2 m), tilt (up to ~45 deg)
 and image position until both coverage figures pass 70 %. Corners must be seen by both eyes.

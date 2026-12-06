@@ -36,8 +36,7 @@ import numpy as np  # noqa: E402
 from p6v.focus import PeakTracker, compose, focus_score, saturation  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CAMERA = ('v4l2src device=/dev/video0 ! video/x-raw,format=GRAY8,width=2560,height=800,framerate=50/1 '
-                  '! appsink drop=true max-buffers=2')
+DEFAULT_CAMERA = '/dev/video0'      # direct V4L2, 2560x800 grey; GStreamer v4l2src stalled after ~8 s
 
 PAGE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Stereo focus</title>
