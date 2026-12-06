@@ -56,8 +56,70 @@ class CubeSpec:
         return out
 
 
-def detect(spec, gray):
-    """{id: (4,2) pixel corners} for the cube's markers, sub-pixel refined."""
+def _bilinear(img, x, y):
+    h, w = img.shape
+    x = np.clip(x, 0, w - 1.001)
+    y = np.clip(y, 0, h - 1.001)
+    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+    fx, fy = x - x0, y - y0
+    return ((img[y0, x0] * (1 - fx) + img[y0, x0 + 1] * fx) * (1 - fy)
+            + (img[y0 + 1, x0] * (1 - fx) + img[y0 + 1, x0 + 1] * fx) * fy)
+
+
+def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
+    """Corners from straight-line fits to the marker's four outer edges.
+
+    Along each side, profiles across the edge find the sub-pixel position of the steepest dark-inside to
+    bright-outside step; a line through those points per side, and adjacent lines intersect at the corners.
+    The polarity keeps it off the label's outer edge (bright to background), which a corner window
+    (CORNER_REFINE_SUBPIX) snaps to once the white rim is only a few pixels wide (~0.7 m and beyond).
+    Returns None if an edge is not found cleanly."""
+    g = cv2.GaussianBlur(gray, (0, 0), 0.7).astype(np.float32)
+    q = np.asarray(quad, float)
+    centre = q.mean(0)
+    offs = np.arange(-search_px, search_px + 1e-9, 0.25)
+    lines = []
+    for k in range(4):
+        a, b = q[k], q[(k + 1) % 4]
+        t = (b - a) / np.linalg.norm(b - a)
+        n = np.array([t[1], -t[0]])
+        if (a + b) / 2 @ n - centre @ n < 0:
+            n = -n                                              # outward
+        pts = []
+        for s in np.linspace(keep[0], keep[1], n_samples):
+            p = a + s * (b - a)
+            xs, ys = p[0] + offs * n[0], p[1] + offs * n[1]
+            prof = _bilinear(g, xs, ys)
+            d = np.diff(prof)                                   # outward derivative: + for dark -> bright
+            i = int(np.argmax(d))
+            if d[i] <= 4 or i == 0 or i == len(d) - 1:
+                continue
+            den = d[i - 1] - 2 * d[i] + d[i + 1]
+            sub = 0.5 * (d[i - 1] - d[i + 1]) / den if den < 0 else 0.0
+            o = (offs[i] + offs[i + 1]) / 2 + sub * 0.25
+            pts.append(p + o * n)
+        if len(pts) < n_samples // 2:
+            return None
+        P = np.array(pts)
+        m = P.mean(0)
+        _, _, vt = np.linalg.svd(P - m)
+        lines.append((m, vt[0]))
+    out = []
+    for k in range(4):                                          # corner k = side k-1 x side k
+        (m1, d1), (m2, d2) = lines[k - 1], lines[k]
+        A = np.array([d1, -d2]).T
+        if abs(np.linalg.det(A)) < 1e-6:
+            return None
+        u = np.linalg.solve(A, m2 - m1)
+        out.append(m1 + u[0] * d1)
+    out = np.array(out)
+    return out if np.abs(out - q).max() < search_px + 1 else None
+
+
+def detect(spec, gray, refine='edges'):
+    """{id: (4,2) pixel corners} for the cube's markers.  refine='edges' (default): line fits to the
+    marker edges (refine_edges), falling back to OpenCV's corner refinement for a marker whose edges
+    do not fit; 'subpix': OpenCV only.  Ids seen twice in one image are dropped."""
     params = cv2.aruco.DetectorParameters()
     params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
     det = cv2.aruco.ArucoDetector(spec.dictionary_obj(), params)
@@ -65,7 +127,17 @@ def detect(spec, gray):
     wanted = set(spec.ids.values())
     if ids is None:
         return {}
-    return {int(i): c.reshape(4, 2).astype(float) for c, i in zip(corners, ids.ravel()) if int(i) in wanted}
+    ids = [int(i) for i in ids.ravel()]
+    out = {}
+    for c, i in zip(corners, ids):
+        if i not in wanted or ids.count(i) > 1:
+            continue
+        c = c.reshape(4, 2).astype(float)
+        if refine == 'edges':
+            r = refine_edges(gray, c)
+            c = c if r is None else r
+        out[i] = c
+    return out
 
 
 def marker_sheet(spec, dpi=600, label_m=0.046):
