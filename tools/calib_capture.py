@@ -33,6 +33,8 @@ def main():
     ap.add_argument('--camera-right', help="second device when --layout two")
     ap.add_argument('--layout', choices=['side_by_side', 'two'], default='side_by_side')
     ap.add_argument('--swap', action='store_true', help='left/right are swapped in the frame')
+    ap.add_argument('--rotate', type=int, choices=[0, 180], default=180,
+                    help="turn each eye's image (default 180: the boards sit upside down in the stereo head)")
     ap.add_argument('--board', default=str(ROOT / 'configs' / 'board.json'))
     ap.add_argument('--out', required=True)
     ap.add_argument('--target', type=int, default=30)
@@ -50,7 +52,7 @@ def main():
     elif a.folder:
         source = FolderSource(a.folder)
     else:
-        source = CameraSource(a.camera, a.camera_right, a.layout, a.swap)
+        source = CameraSource(a.camera, a.camera_right, a.layout, a.swap, a.rotate)
     session = Session(a.out, spec, target=a.target)
     auto = a.auto or a.headless
     start = time.time()

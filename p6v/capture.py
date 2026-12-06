@@ -4,7 +4,8 @@ Sources
   synthetic  rendered board in random poses (dry run of the whole workflow, no hardware)
   camera     OpenCV VideoCapture: a GStreamer pipeline string, a /dev/video path or an index.
              layout 'side_by_side' splits one wide frame (Arducam Camarray HAT style);
-             'two' opens a second device for the right eye.
+             'two' opens a second device for the right eye.  rotate=180 turns each eye's image
+             half a turn (the B0266 boards sit upside down in vision/cad/stereo_head.scad).
   folder     replays left_*.png / right_*.png pairs (re-run guidance on an old session)
 
 A pair is saved when both eyes see enough common corners, the board has been still for a few
@@ -52,14 +53,16 @@ class SyntheticSource:
 
 
 class CameraSource:
-    def __init__(self, spec_left, spec_right=None, layout='side_by_side', swap=False):
+    def __init__(self, spec_left, spec_right=None, layout='side_by_side', swap=False, rotate=0):
         def open_(s):
             cap = cv2.VideoCapture(int(s)) if str(s).isdigit() else \
                 cv2.VideoCapture(s, cv2.CAP_GSTREAMER if '!' in str(s) else cv2.CAP_ANY)
             if not cap.isOpened():
                 raise RuntimeError(f'Cannot open camera source {s!r}')
             return cap
-        self.layout, self.swap = layout, swap
+        if rotate not in (0, 180):
+            raise ValueError('rotate must be 0 or 180')
+        self.layout, self.swap, self.rotate = layout, swap, rotate
         self.caps = [open_(spec_left)] + ([open_(spec_right)] if layout == 'two' else [])
 
     def read(self):
@@ -76,6 +79,8 @@ class CameraSource:
             l, r = f[:, :half], f[:, half:]
         else:
             l, r = frames
+        if self.rotate == 180:      # each eye on its own: rotating the whole frame would swap the halves
+            l, r = cv2.rotate(l, cv2.ROTATE_180), cv2.rotate(r, cv2.ROTATE_180)
         return (r, l, t) if self.swap else (l, r, t)
 
     def close(self):

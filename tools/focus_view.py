@@ -134,8 +134,9 @@ class Viewer:
                         self.stats['fps'] = n / (now - t_last)
                         n, t_last = 0, now
         except Exception as e:  # camera gone: report on the page and in the console
-            self.error = repr(e)
-            print('capture stopped:', self.error, flush=True)
+            if self.running:        # (not when we closed it ourselves on the way out)
+                self.error = repr(e)
+                print('capture stopped:', self.error, flush=True)
 
     def image(self):
         with self.lock:
@@ -273,6 +274,8 @@ def main():
     ap.add_argument('--camera-right', help='second device when --layout two')
     ap.add_argument('--layout', choices=['side_by_side', 'two'], default='side_by_side')
     ap.add_argument('--swap', action='store_true', help='left/right are swapped in the frame')
+    ap.add_argument('--rotate', type=int, choices=[0, 180], default=180,
+                    help="turn each eye's image (default 180: the boards sit upside down in the stereo head)")
     ap.add_argument('--demo', action='store_true', help='rendered board with drifting blur, no cameras')
     ap.add_argument('--device', help='V4L2 device for exposure control (default: taken from --camera)')
     ap.add_argument('--exposure', type=int, help='exposure to set once streaming (1-65523; driver default 681)')
@@ -288,7 +291,7 @@ def main():
         source, device = DemoSource(), None
     else:
         from p6v.capture import CameraSource
-        source = CameraSource(a.camera, a.camera_right, a.layout, a.swap)
+        source = CameraSource(a.camera, a.camera_right, a.layout, a.swap, a.rotate)
         m = re.search(r'/dev/video\d+', a.camera)
         device = a.device or (m.group(0) if m else None)
     viewer = Viewer(source, device, roi=a.roi, fps=a.fps)
