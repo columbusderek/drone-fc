@@ -74,8 +74,9 @@ def _kabsch(A, B):
 
 
 class CubeTracker:
-    def __init__(self, spec, rig, min_view_cos=0.15, marker_gate_px=1.0):
+    def __init__(self, spec, rig, min_view_cos=0.15, marker_gate_px=1.0, stereo_only=True):
         self.spec, self.rig = spec, rig
+        self.stereo_only = stereo_only
         # A marker seen by both eyes whose own four corners do not fit the model square within this RMS
         # is left out while another good marker is in view (2026-12-05: a shaded, off-centre label on
         # the -y face fitted at ~2 px and tripled the depth scatter).
@@ -210,6 +211,13 @@ class CubeTracker:
         if len(dl2) + len(dr2) == 0:
             dl2, dr2 = dl, dr
         dl2, dr2 = self._gate(T, dl2, dr2)
+        if self.stereo_only:
+            # Markers seen by both eyes carry the depth; a marker seen by one eye only (usually at a grazing
+            # angle) adds little but brings its placement error with it, and flickering in and out it made
+            # the pose jump (static 2026-12-06: 0.32 mm z jitter with, 0.04 mm without).
+            both = set(dl2) & set(dr2)
+            if both:
+                dl2, dr2 = {k: v for k, v in dl2.items() if k in both}, {k: v for k, v in dr2.items() if k in both}
         T, r = self.refine(T, dl2, dr2)
         while len(dl2) + len(dr2) > 1:                      # prune the worst marker (either eye) over the gate
             worst = max(((eye, i, self._marker_rms(T, eye, i, d)) for eye, d in (('L', dl2), ('R', dr2)) for i in d),
