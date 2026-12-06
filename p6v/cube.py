@@ -122,17 +122,32 @@ def detect(spec, gray, refine='edges'):
     do not fit; 'subpix': OpenCV only.  Ids seen twice in one image are dropped."""
     params = cv2.aruco.DetectorParameters()
     params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
-    det = cv2.aruco.ArucoDetector(spec.dictionary_obj(), params)
-    corners, ids, _ = det.detectMarkers(gray)
+    # Detect with the 250-marker superset of the same 4x4 family (ids < 50 are the same codes), so that
+    # markers of a ChArUco board in view (DICT_4X4_250) are seen and can veto look-alikes: the board's
+    # ids 0-4 decode as cube markers, but always have other markers right next to them.
+    family = spec.dictionary.rsplit('_', 1)[0]
+    big = getattr(cv2.aruco, family + '_250', None) if family in ('DICT_4X4', 'DICT_5X5', 'DICT_6X6') else None
+    d = cv2.aruco.getPredefinedDictionary(big) if big is not None else spec.dictionary_obj()
+    corners, ids, _ = cv2.aruco.ArucoDetector(d, params).detectMarkers(gray)
     wanted = set(spec.ids.values())
     if ids is None:
         return {}
     ids = [int(i) for i in ids.ravel()]
-    out = {}
-    for c, i in zip(corners, ids):
-        if i not in wanted or ids.count(i) > 1:
+    quads = [c.reshape(4, 2).astype(float) for c in corners]
+    foreign = [q.mean(0) for q, i in zip(quads, ids) if i not in wanted]
+    cand = []
+    for c, i in zip(quads, ids):
+        if i not in wanted:
             continue
-        c = c.reshape(4, 2).astype(float)
+        side = np.linalg.norm(c[1] - c[0])
+        if any(np.linalg.norm(f - c.mean(0)) < 2.5 * side for f in foreign):
+            continue                                            # part of a board, not the cube
+        cand.append((c, i))
+    kept = [i for _, i in cand]
+    out = {}
+    for c, i in cand:
+        if kept.count(i) > 1:                                   # still ambiguous: drop that id
+            continue
         if refine == 'edges':
             r = refine_edges(gray, c)
             c = c if r is None else r
