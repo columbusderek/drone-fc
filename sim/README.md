@@ -1,0 +1,44 @@
+# sim/ — software-in-the-loop (stage D3)
+
+`fc_sim` flies the unchanged `core/` flight code against a simple quad model on the PC. The loop in
+`main.cpp` has the same shape as the board loop will: read IMU, RC and RPM through the `hal::`
+interfaces (`SitlBoard`), call `FlightController::step()`, write the motors, write a log record.
+
+## Model (`quad_model.*`)
+
+| Part | Model | Values (estimates, refine with real data) |
+|---|---|---|
+| Body | rigid body, Euler's equations | 1.35 kg, I = (0.012, 0.012, 0.022) kg m² |
+| Geometry | quad-X, 315 mm diagonal | arm 0.1575 m |
+| Motors | first-order lag on speed, thrust = k ω², yaw torque = k_q ω² + rotor inertia × dω/dt | τ 30 ms up / 40 ms down, ω_max 2300 rad/s (2.5 kg thrust each), k_q/k = 0.015 m |
+| Aero | linear + quadratic drag, angular damping | 0.25 N/(m/s), 0.03 N/(m/s)² |
+| Gravity, ground | NED, flat ground at z = 0 (lands level, no bounce) | |
+| IMU | gyro and accel noise and constant bias, plus motor vibration at each rotor's frequency (∝ ω²) | gyro 0.32 dps RMS, bias ≈ 0.5 dps; accel 0.03 m/s², bias 0.05 m/s² |
+| RPM telemetry | true rotor speed + 0.5 Hz noise | |
+| Receiver | i-BUS frame every 7 ms with the pilot's sticks | |
+| Battery | 24.6 V with sag ∝ average command² | |
+
+Physics runs at 8 kHz (4 substeps per 2 kHz control step).
+
+## The pilot
+
+`Pilot` in `main.cpp` stands in for a human: it holds altitude with the throttle stick (using
+truth, as a person would by eye) and, in rate mode, keeps the quad upright by hand. It is not
+flight code.
+
+## Scenarios
+
+| Scenario | What happens | Checked |
+|---|---|---|
+| `hover` | angle mode, arm at 1.5 s, climb to 2 m, hold to 20 s | max tilt < 3°, estimator error < 1°, still armed |
+| `rate_step` | rate mode, ±200 dps roll and pitch doublets, 180 dps yaw step | rise < 60 ms, roll overshoot < 15 %, yaw rise < 250 ms |
+| `angle_step` | 20° roll step, −15° pitch step, 2 s each | rise < 400 ms, overshoot < 15 %, estimator error < 3° |
+| `rc_loss` | i-BUS frames stop at 8 s | disarmed within 270 ms, motors 0 |
+| `motor_failure` | motor 1 stops at 8 s | motor fault detected, disarmed within 130 ms |
+| `disarm_switch` | arm switch off at 8 s | motors 0 within one i-BUS frame |
+
+## Logs
+
+`<out>/<scenario>.bin` in the format of `core/include/fc/log_record.hpp`. In simulator logs
+`debug[0..7]` hold truth: roll, pitch, yaw (rad), altitude (m, up), vel_down (m/s), body rates
+p, q, r (rad/s). Plot with `tools/plot_log.py`.

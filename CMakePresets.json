@@ -1,0 +1,30 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "pc",
+      "displayName": "PC (MSVC): core + sim + tests",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/pc"
+    },
+    {
+      "name": "arm",
+      "displayName": "STM32H7 (arm-none-eabi-gcc, Cortex-M7 hard-float): core + link check",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/arm",
+      "toolchainFile": "${sourceDir}/cmake/arm-none-eabi.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ARM_TOOLCHAIN_DIR": "$env{ARM_TOOLCHAIN_DIR}"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "pc", "configurePreset": "pc", "configuration": "Release" },
+    { "name": "arm", "configurePreset": "arm" }
+  ],
+  "testPresets": [
+    { "name": "pc", "configurePreset": "pc", "configuration": "Release", "output": { "outputOnFailure": true } }
+  ]
+}

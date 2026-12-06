@@ -1,0 +1,235 @@
+#include "fc/flight_controller.hpp"
+
+#include <cstring>
+
+namespace fc {
+
+void FlightController::init(const FcConfig& cfg, uint32_t (*clock_us)()) {
+    cfg_ = cfg;
+    const float loop_hz = static_cast<float>(cfg.loop_hz);
+
+    sched_.configure(cfg.loop_hz, clock_us);
+    // Phases keep the slow tasks off the same tick: attitude on 0 mod 4, RC on 1 mod 20.
+    sched_.add("attitude", cfg.attitude_hz, 0, &FlightController::task_attitude, this);
+    sched_.add("rc_arm_failsafe", cfg.rc_hz, 1, &FlightController::task_rc, this);
+    sched_.add("battery", 10, 3, &FlightController::task_battery, this);
+
+    arming_.configure(cfg.arming);
+    failsafe_.configure(cfg.failsafe);
+    motor_health_.configure(cfg.motor_health);
+    estimator_.configure(cfg.mahony);
+    estimator_.reset();
+
+    pid_[0].configure(cfg.rate_roll, loop_hz);
+    pid_[1].configure(cfg.rate_pitch, loop_hz);
+    pid_[2].configure(cfg.rate_yaw, loop_hz);
+
+    gyro_lpf_.configure_lowpass(cfg.gyro_lpf_hz, loop_hz);
+    accel_lpf_.configure_lowpass(cfg.accel_lpf_hz, loop_hz);
+    rpm_notch_.configure(loop_hz, cfg.rpm_notch_q, cfg.rpm_notch_min_hz);
+    battery_filter_.configure(1.0f, 10.0f);
+}
+
+void FlightController::zero_motors(FcOutputs& out) {
+    out.motor[0] = 0.0f;
+    out.motor[1] = 0.0f;
+    out.motor[2] = 0.0f;
+    out.motor[3] = 0.0f;
+    out.armed = false;
+}
+
+void FlightController::step(const FcInputs& in, FcOutputs& out) {
+    // ---- 1. DISARM PATH ------------------------------------------------------------------
+    // First thing, every step, straight from the raw receiver channel. Nothing above this line.
+    // Keep it this simple (AGENTS.md safety rule 3).
+    const RcMap& map = cfg_.rc_map;
+    if (!(in.rc.count > map.arm && in.rc.ch[map.arm] >= map.switch_high_us)) {
+        arming_.disarm(DisarmReason::Switch);
+    }
+    if (!arming_.armed()) zero_motors(out);
+    // ---------------------------------------------------------------------------------------
+
+    in_ = &in;
+
+    // ---- 2. Gyro health, calibration, filtering ----
+    if (in.imu_seq == last_imu_seq_) {
+        if (imu_stale_ < 0xFFFF) ++imu_stale_;
+    } else {
+        imu_stale_ = 0;
+    }
+    last_imu_seq_ = in.imu_seq;
+    const bool clipping = std::fabs(in.gyro.x) > cfg_.gyro_clip || std::fabs(in.gyro.y) > cfg_.gyro_clip ||
+                          std::fabs(in.gyro.z) > cfg_.gyro_clip;
+    gyro_clip_count_ = clipping ? static_cast<uint16_t>(gyro_clip_count_ + (gyro_clip_count_ < 0xFFFF)) : 0;
+    gyro_ok_ = imu_stale_ < cfg_.gyro_stale_samples && gyro_clip_count_ < cfg_.gyro_clip_samples;
+
+    if (!arming_.armed()) update_gyro_calibration(in.gyro);
+
+    Vec3 g = in.gyro - gyro_bias_;
+    if (cfg_.rpm_filter && in.rpm_valid) {
+        rpm_notch_.update(in.motor_hz);
+        g = rpm_notch_.apply(g);
+    }
+    gyro_filt_ = gyro_lpf_.apply(g);
+    accel_sum_ += accel_lpf_.apply(in.accel);
+    ++accel_n_;
+
+    // New RC frame: decode it now so the sticks are fresh for the attitude loop.
+    if (in.rc.t_us != last_rc_frame_us_ || !rc_seen_) {
+        rc_seen_ = true;
+        last_rc_frame_us_ = in.rc.t_us;
+        rc_ = decode_rc(in.rc, map);
+        if (rc_.valid) {
+            last_valid_rc_us_ = in.rc.t_us;
+            rc_ever_valid_ = true;
+        }
+    }
+
+    // ---- 3. Slower tasks ----
+    sched_.tick(in.t_us);
+
+    // ---- 4. Rate loop and mixer (armed only) ----
+    const bool armed = arming_.armed();
+    if (armed != was_armed_) {
+        if (armed) estimator_.set_gains(cfg_.mahony_kp_armed, cfg_.mahony_ki_armed);
+        else estimator_.set_gains(cfg_.mahony.kp, cfg_.mahony.ki);
+    }
+    if (armed && !was_armed_) {
+        for (auto& p : pid_) p.reset();
+        motor_health_.reset();
+        last_mix_ = MixerOutput{};
+    }
+    was_armed_ = armed;
+
+    if (armed) {
+        throttle_ = rc_.throttle;
+        if (throttle_ < cfg_.throttle_low) {
+            // On the ground: hold the PIDs at zero so the quad cannot wind up and flip.
+            for (auto& p : pid_) p.reset();
+            pid_out_ = Vec3{};
+        } else {
+            pid_out_.x = pid_[0].update(rate_sp_.x, gyro_filt_.x, last_mix_.sat_roll);
+            pid_out_.y = pid_[1].update(rate_sp_.y, gyro_filt_.y, last_mix_.sat_pitch);
+            pid_out_.z = pid_[2].update(rate_sp_.z, gyro_filt_.z, last_mix_.sat_yaw);
+        }
+        last_mix_ = mixer_.mix(MixerInput{throttle_, pid_out_.x, pid_out_.y, pid_out_.z});
+        const float idle = cfg_.motor_idle;
+        for (int i = 0; i < 4; ++i) out.motor[i] = idle + (1.0f - idle) * last_mix_.motor[i];
+        out.armed = true;
+        motor_health_.update(in.t_us, out.motor, in.motor_hz, in.rpm_valid);
+    } else {
+        // Disarmed (possibly by a failsafe in this very step): outputs to zero now.
+        zero_motors(out);
+        throttle_ = 0.0f;
+        pid_out_ = Vec3{};
+    }
+
+    // ---- 5. Log record ----
+    rec_.t_us = in.t_us;
+    rec_.status = static_cast<uint16_t>((armed ? kLogArmed : 0) | (rc_.mode == FlightMode::Angle ? kLogAngleMode : 0) |
+                                        (gyro_cal_done_ ? kLogImuCalibrated : 0) | (rc_.valid ? kLogRcValid : 0));
+    rec_.failsafe = failsafe_.flags();
+    const Quat& q = estimator_.attitude();
+    const float vals_q[4] = {q.w, q.x, q.y, q.z};
+    for (int i = 0; i < 3; ++i) {
+        rec_.gyro_raw[i] = in.gyro[i];
+        rec_.gyro_filt[i] = gyro_filt_[i];
+        rec_.accel[i] = in.accel[i];
+        rec_.rate_sp[i] = rate_sp_[i];
+        rec_.pid_out[i] = pid_out_[i];
+    }
+    for (int i = 0; i < 4; ++i) {
+        rec_.q[i] = vals_q[i];
+        rec_.motor[i] = out.motor[i];
+        rec_.motor_hz[i] = in.motor_hz[i];
+    }
+    rec_.throttle = throttle_;
+    rec_.battery_v = battery_v_;
+    rec_.step_us = in.last_step_us;
+    in_ = nullptr;
+}
+
+void FlightController::update_gyro_calibration(const Vec3& raw) {
+    if (gyro_cal_done_) return;
+    if (gyro_cal_n_ == 0) {
+        gyro_cal_first_ = raw;
+        gyro_cal_sum_ = Vec3{};
+    }
+    const Vec3 d = raw - gyro_cal_first_;
+    if (std::fabs(d.x) > cfg_.gyro_cal_max_dev || std::fabs(d.y) > cfg_.gyro_cal_max_dev ||
+        std::fabs(d.z) > cfg_.gyro_cal_max_dev) {
+        gyro_cal_n_ = 0;  // moved: start again
+        return;
+    }
+    gyro_cal_sum_ += raw;
+    if (++gyro_cal_n_ >= cfg_.gyro_cal_samples) {
+        gyro_bias_ = gyro_cal_sum_ / static_cast<float>(gyro_cal_n_);
+        gyro_cal_done_ = true;
+        const Vec3 a = accel_n_ > 0 ? accel_sum_ / static_cast<float>(accel_n_) : in_->accel;
+        estimator_.reset_from_accel(a);
+    }
+}
+
+void FlightController::task_attitude(void* self) { static_cast<FlightController*>(self)->attitude_update(); }
+void FlightController::task_rc(void* self) { static_cast<FlightController*>(self)->rc_update(); }
+void FlightController::task_battery(void* self) {
+    auto* fc = static_cast<FlightController*>(self);
+    const float v = fc->in_->battery_v;
+    if (v <= 0.0f) {
+        fc->battery_v_ = 0.0f;
+    } else {
+        if (fc->battery_v_ <= 0.0f) fc->battery_filter_.reset(v);
+        fc->battery_v_ = fc->battery_filter_.apply(v);
+    }
+}
+
+void FlightController::attitude_update() {
+    const float dt = 1.0f / static_cast<float>(cfg_.attitude_hz);
+    const Vec3 accel = accel_n_ > 0 ? accel_sum_ / static_cast<float>(accel_n_) : in_->accel;
+    accel_sum_ = Vec3{};
+    accel_n_ = 0;
+    if (gyro_cal_done_) estimator_.update(gyro_filt_, accel, dt);
+
+    // Setpoints from the sticks.
+    if (rc_.mode == FlightMode::Angle) {
+        const Quat& q = estimator_.attitude();
+        Euler target;
+        target.roll = rc_.roll * cfg_.max_angle;
+        target.pitch = -rc_.pitch * cfg_.max_angle;  // stick forward = nose down
+        target.yaw = q.to_euler().yaw;
+        Quat err = q.conj() * Quat::from_euler(target);  // body-frame error rotation
+        if (err.w < 0.0f) err = Quat{-err.w, -err.x, -err.y, -err.z};
+        const float k = 2.0f * cfg_.angle_kp;
+        rate_sp_.x = clampf(k * err.x, -cfg_.angle_max_rate, cfg_.angle_max_rate);
+        rate_sp_.y = clampf(k * err.y, -cfg_.angle_max_rate, cfg_.angle_max_rate);
+    } else {
+        rate_sp_.x = rc_.roll * cfg_.max_rate_rp;
+        rate_sp_.y = -rc_.pitch * cfg_.max_rate_rp;
+    }
+    rate_sp_.z = rc_.yaw * cfg_.max_rate_yaw;
+}
+
+void FlightController::rc_update() {
+    FailsafeInputs fi;
+    fi.now_us = in_->t_us;
+    fi.last_valid_rc_us = last_valid_rc_us_;
+    fi.rc_ever_valid = rc_ever_valid_;
+    fi.battery_v = battery_v_;
+    const uint16_t sched_over = sched_.consecutive_overruns();
+    fi.consecutive_overruns = in_->consecutive_overruns > sched_over ? in_->consecutive_overruns : sched_over;
+    fi.gyro_ok = gyro_ok_;
+    fi.motor_fault = arming_.armed() && motor_health_.faulted_mask() != 0;
+    const FailsafeAction action = failsafe_.update(fi);
+
+    ArmingInputs ai;
+    ai.arm_switch = rc_.valid && rc_.arm_switch;
+    ai.throttle = rc_.throttle;
+    ai.rc_valid = rc_.valid && (failsafe_.flags() & kFsRcLoss) == 0;
+    const float a = in_->accel.norm();
+    ai.sensors_healthy = gyro_ok_ && a > 0.5f * kGravity && a < 1.5f * kGravity;
+    ai.imu_calibrated = gyro_cal_done_;
+    ai.failsafe_disarm = action == FailsafeAction::Disarm;
+    arming_.update(ai);
+}
+
+}  // namespace fc

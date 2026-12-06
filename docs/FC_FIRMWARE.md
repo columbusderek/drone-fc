@@ -1,0 +1,127 @@
+# Flight-controller firmware: architecture and plan
+
+Source of truth for the design: "Drone design" tab of
+https://claude.ai/artifact/K25BQRCGFXitFj7pCeSkas. This file is how the firmware implements it.
+Safety rules: [../AGENTS.md](../AGENTS.md). Last updated 2026-12-06.
+
+## Layers
+
+```
+            +---------------------------------------------------------------+
+  board     |  main loop (hal/stm32h7 later, sim/ now)                      |
+            |  IMU data-ready -> read sensors -> FlightController::step()    |
+            |  -> MotorOutput::write() / stop() -> LogSink::write()          |
+            +------------------------------+--------------------------------+
+  hal/      |  Clock Imu Baro Gps RcReceiver MotorOutput PowerMonitor LogSink|  interfaces only
+            +------------------------------+--------------------------------+
+  core/     |  FlightController                                             |  no heap, no
+            |   disarm path | gyro health/cal | RPM notch + LPF | scheduler |  exceptions, no
+            |   Mahony estimator | angle loop | rate PIDs | quad-X mixer    |  hardware
+            |   RC decode | arming | failsafe | motor health | log record   |
+            +---------------------------------------------------------------+
+```
+
+`core/` is plain C++17, float maths, fixed-size state. The same `FlightController` object runs on
+the H7, in `sim/` and in `tests/`. It is checked to build for Cortex-M7 hard-float and to link
+bare-metal without a heap (`hal/stm32h7/link_check`).
+
+## Loop rates
+
+One `FlightController::step()` per BMI088 gyro sample (2 kHz). Inside it:
+
+| Order | What | Rate | Notes |
+|---|---|---|---|
+| 1 | **Disarm path**: arm switch off (raw i-BUS channel) or not armed → all motors 0 | 2 kHz | First lines of `step()`. Nothing goes in front of it. |
+| 2 | Gyro health (stale sample, clipping), at-rest gyro calibration, RPM notches (4 motors × 3 axes, Q 6), gyro biquad LPF 120 Hz, accel LPF 15 Hz | 2 kHz | Notches follow bidirectional-DShot RPM; off below 60 Hz |
+| 2b | Decode a new i-BUS frame when one arrives | ~143 Hz | |
+| 3 | Scheduler: Mahony estimator + angle loop (phase 0) | 500 Hz | |
+| 3 | Scheduler: failsafe monitor + arming (phase 1) | 100 Hz | |
+| 3 | Scheduler: battery filter (phase 3) | 10 Hz | |
+| 4 | Rate PIDs → mixer → motor outputs (armed only); motor-health check | 2 kHz | Disarmed during the step → outputs zeroed in the same step |
+| 5 | Log record (160 B) | 2 kHz | 320 kB/s to microSD |
+
+Planned additions (D1/D9): baro/GPS/compass and position estimator at 10–50 Hz, MAVLink to the
+Jetson (50 Hz in, 10–50 Hz out), all as scheduler tasks.
+
+## Control
+
+- **Rate loop** (2 kHz): PID per axis on filtered gyro, D on measurement through an 80 Hz biquad,
+  integrator clamp plus conditional integration (frozen in the direction the mixer reports as
+  saturated). Below 5 % throttle stick the PIDs are held at zero (on the ground).
+- **Angle loop** (500 Hz): quaternion tilt error between the estimate and the stick target
+  (max 35°, current heading), times `angle_kp`, gives the roll/pitch rate setpoints. Yaw stick is
+  always a rate. Stick forward = nose down.
+- **Mixer**: quad-X (M0 FR CCW, M1 RR CW, M2 RL CCW, M3 FL CW, top view). Priority: roll/pitch,
+  then yaw with what headroom is left, then collective thrust shifted so all motors fit in
+  [0, 1]. Armed idle 5 %. Per-axis saturation goes back to the PIDs.
+- **Estimator**: Mahony complementary filter. Disarmed: kp 2, ki 0.3 (fast, learns gyro bias).
+  Armed: kp 0.08, ki 0: in flight the accelerometer mostly measures thrust, not gravity, so its
+  pull is kept weak. Accelerometer correction fades out beyond ±15–30 % of 1 g. Yaw is
+  gyro-only until the compass is fused.
+
+### Gains (from the simulator; start the real quad at about half on the tether)
+
+| | kp | ki | kd | D LPF | I limit |
+|---|---|---|---|---|---|
+| Roll/pitch rate | 0.25 | 0.30 | 0.0045 | 80 Hz | 0.15 |
+| Yaw rate | 1.0 | 1.0 | 0 | — | 0.20 |
+| Angle | 8 rad/s per rad | | | | |
+
+Units: PID output is a normalised torque demand into the mixer (1.0 = full differential), input
+in rad/s.
+
+## Safety logic
+
+- **Arming** (`arming.*`): only on an off→on edge of the arm switch, with throttle ≤ 5 %, RC valid,
+  sensors healthy, IMU calibrated, no disarming failsafe. A refused attempt consumes the edge (no
+  surprise arming when the throttle comes down later). A switch already on at boot never arms.
+- **Disarm switch always wins**: checked first in every step straight from the raw channel, and
+  again in the 100 Hz arming update.
+- **Failsafes** (`failsafe.*`), testing-stage policy:
+
+| Condition | Detection | Action |
+|---|---|---|
+| RC loss | no valid i-BUS frame for 250 ms (or never) | disarm |
+| Gyro fault | no new sample for 4 steps, or clipping for 20 samples | disarm |
+| Loop overrun | 10 consecutive late 2 kHz ticks | disarm |
+| Motor fault | commanded > 20 % but < 15 Hz, or Hz/cmd < 25 % of the other motors' median, for 80 ms | disarm |
+| Low battery | filtered pack < 3.5 V/cell warn, < 3.3 V/cell critical | warn (land mode later) |
+| Jetson heartbeat loss | (not yet) | drop vision from the estimator; never disarm |
+
+After any failsafe disarm the arm switch must be cycled.
+
+**Receiver note for D1:** the FS-iA6B keeps sending i-BUS frames after the radio link drops,
+holding the last values, unless the transmitter's failsafe is set. Set the radio failsafe so the
+arm channel goes to the disarm position (and throttle to low) on signal loss, and check on the
+bench that this disarms. The 250 ms frame timeout covers a dead receiver or cable.
+
+## Measured so far (PC, 2026-12-06)
+
+- Unit tests: 55 cases in 10 groups, all pass. Simulator: 6 scenarios, all pass.
+- `FlightController::step()` on the PC: 0.34 µs mean, p99 0.7 µs (`fc_sim --bench 120`). On the
+  H7 expect something like 10–40× that; measure with the DWT cycle counter in D0.
+- Cortex-M7 link check: 14.6 kB text, 1.9 kB data, no heap, no exception runtime.
+- Sim (see plots from `tools/plot_log.py`): hover tilt RMS 0.47° (the simulated accelerometer
+  bias; needs accel calibration), roll rate step rise 38 ms with 6 % overshoot, angle step rise
+  ~0.2 s, RC loss → disarm 251 ms, motor failure → disarm 121 ms, switch off → disarm on the next
+  frame.
+
+Known limitation: in a sustained tilt (accelerating flight) the accelerometer cannot see the tilt,
+so the angle-mode estimate lags truth by ~2° after 2 s at 20°, giving ~10 % angle overshoot in the
+sim. The fix is velocity aiding (GPS / vision odometry, D9); until then angle mode is for
+hover-and-gentle flying.
+
+## D0–D9 plan (from the design tab)
+
+| Stage | Content | Exit | Status |
+|---|---|---|---|
+| D0 Toolchain | NUCLEO-H753ZI project (CMake, arm-none-eabi GCC, ST HAL/LL), fixed-rate scheduler, logging, STLINK-V3 debugging; same core builds for the PC; track CPU load | 2 kHz loop, jitter < 5 µs, logged | **Partly done:** CMake + toolchain file, core cross-compiles and links for Cortex-M7 hard-float, scheduler, log format, PC CPU time measured. Waiting for the Nucleo: board support, startup/linker script, DWT timing, jitter log |
+| D1 Sensors on the bench | BMI088 2 kHz SPI, BMP581, M10 GPS + compass, i-BUS | 10-min log, no missed gyro samples | HAL interfaces defined; RC decode and gyro-health checks in core. Drivers to do. Also: accelerometer calibration, receiver failsafe setting |
+| D2 Estimator on the arm | estimator vs PAROL6 poses | < 1° still, < 2° moving | Estimator done and unit-tested on synthetic data (0.03° static, 0.5° max in a ±30° manoeuvre). Arm test to do |
+| D3 Simulation (SITL) | core flying a quad model; rate and angle loops tuned | stable hover, clean steps, every failsafe triggered | **Groundwork done:** model, 6 scenarios, gains tuned, RC loss / motor failure / disarm switch triggered. To do: low-battery, gyro-fault and overrun failsafes in sim (unit-tested only), wind/gusts, motor-model check against real thrust data |
+| D4 Motors, props off | DShot600 + RPM, arming, disarm switch, failsafes on the real ESC | bench failsafe checklist passes twice | Not started. **Needs Derek's explicit OK, props off** |
+| D5 FC PCB rev A | schematic, layout, JLCPCB, bring-up | D1 and D4 pass on the PCB | Not started |
+| D6 Frame | CAD, carbon, build, weigh | CoM within 10 mm, props out of camera view | Not started |
+| D7 Tethered | stand/tether, rate then angle | 60 s stable tethered hover, no saturation/vibration issue | Not started. Props on only with Derek present |
+| D8 First free flight | angle mode, open field, registered, Remote ID | three clean flights | Not started |
+| D9 Autonomy | altitude hold, GPS position hold, Jetson VIO, obstacle stop | — | Not started |
