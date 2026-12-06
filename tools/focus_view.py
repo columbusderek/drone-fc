@@ -187,7 +187,9 @@ class Viewer:
                 print(self.set_exposure(max(1, round(e * (0.7 if k == ord('[') else 1.4)))), flush=True)
             elif k in (ord('1'), ord('2'), ord('3')):
                 self.set_roi({ord('1'): 0.2, ord('2'): 0.33, ord('3'): 0.6}[k])
-            if cv2.getWindowProperty(name, cv2.WND_PROP_VISIBLE) < 1:
+            # Window closed with its X button?  WND_PROP_VISIBLE is always -1 on the Jetson's GTK2
+            # build (that quit the viewer at once); AUTOSIZE reads >= 0 while the window exists.
+            if cv2.getWindowProperty(name, cv2.WND_PROP_AUTOSIZE) < 0:
                 break
         cv2.destroyAllWindows()
 
