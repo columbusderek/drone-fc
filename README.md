@@ -51,6 +51,11 @@ B0266 on the Jetson — brought up 2026-12-05:
    half (lens-cover test 2026-12-05). Calibration expects the left half to be the left eye (seen from behind the head,
    looking where the cameras look, the left eye is the +x camera in `vision/cad/stereo_head.scad`). So plug the +x camera
    into RX0 (its cable then crosses under the HAT: ~115 mm of the ~125 mm kit cable), or keep the CAD routing and pass `--swap`.
+   Checked in the printed head 2026-12-05: left half = left eye (a near marker cube sits ~200 px further right in the
+   left half than in the right, as it should).
+8. Orientation: the boards sit upside down in the head, so `CameraSource(rotate=180)` turns each eye's image half a turn
+   (each half on its own: rotating the whole frame would swap the eyes). `focus_view.py` and `calib_capture.py` default
+   to `--rotate 180`; pass `--rotate 0` for loose cameras.
 7. Shutter sync verified 2026-12-05 (phone flashlight toggled in front of both cameras, 50 fps, exposure 300): 16/17
    on/off edges land on the same frame in both halves (the 17th too, one half just under the detection threshold);
    frames caught mid-toggle show the same partial brightness in both halves (e.g. 0.61 / 0.61 of the step), so the
