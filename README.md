@@ -22,8 +22,9 @@ Library `p6v/`: `focus` (focus score, live-view layout), `geom` (poses, projecti
 - 14 tests pass (`python -m unittest discover -s tests -t .`), including an end-to-end synthetic run:
   reprojection 0.08 px, epipolar p95 0.12 px, known distance 0.03 % median; truth: focal within 0.03 %,
   baseline within 0.01 %, rotation within 0.004°.
-- `configs/board.json` is a **placeholder** until the AndyMark board is identified and its square size entered (`verified: true`).
-- Camera access on the Jetson confirmed 2026-12-05 (below); calibration not yet run on real cameras.
+- `configs/board.json`: AndyMark 15x11 ChArUco, 15 mm squares (measured), 11 mm DICT_4X4_250 markers, verified.
+- Real B0266 head calibrated 2026-12-05, all REQ-A4 checks pass: reprojection 0.143 px, epipolar p95 0.245 px, known distance
+  median 0.079 % (worst 0.184 %), coverage 100 %; baseline 149.99 mm. Result: `configs/stereo_calibration.json`.
 
 ## Setup
 
