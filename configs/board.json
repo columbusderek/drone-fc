@@ -1,10 +1,10 @@
 {
-  "squares_x": 11,
-  "squares_y": 8,
-  "square_m": 0.024,
-  "marker_m": 0.018,
-  "dictionary": "DICT_5X5_100",
+  "squares_x": 15,
+  "squares_y": 11,
+  "square_m": 0.015,
+  "marker_m": 0.011,
+  "dictionary": "DICT_4X4_250",
   "legacy_pattern": false,
-  "name": "PLACEHOLDER for the AndyMark am-5750 board: run tools/identify_board.py on a photo and enter the square size printed on the board",
+  "name": "AndyMark ChArUco board, label '15 x 11 | Checker Size: 15mm | Marker Size: 11mm | ArUco DICT_4X4_250' (read from a B0266 frame 2026-12-05; layout confirmed, 108/140 corners on the first frame). Set verified once the printed square size is measured.",
   "verified": false
 }

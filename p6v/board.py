@@ -57,12 +57,25 @@ class Detector:
         dparams = cv2.aruco.DetectorParameters()
         dparams.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_NONE  # ChArUco refines its own corners
         self.det = cv2.aruco.CharucoDetector(self.board, params, dparams)
+        self.marker_det = cv2.aruco.ArucoDetector(self.board.getDictionary(), dparams)
 
     def detect(self, gray):
         """Return (ids (N,), pixels (N,2)) of the ChArUco inner corners found, sub-pixel refined."""
         if gray.ndim == 3:
             gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
-        cc, ci, _, _ = self.det.detectBoard(gray)
+        # Markers first, so ids seen twice can be dropped: a stray marker with a board id (e.g. the
+        # marker cube's id 2 on the bench) otherwise makes detectBoard return no corners at all.
+        mc, mi, _ = self.marker_det.detectMarkers(gray)
+        if mi is not None and len(mi):
+            ids = mi.reshape(-1)
+            u, n = np.unique(ids, return_counts=True)
+            dup = set(u[n > 1].tolist())
+            keep = [k for k, i in enumerate(ids.tolist()) if i not in dup]
+            mc = tuple(mc[k] for k in keep)
+            mi = mi[keep] if keep else None
+        if mi is None or len(mi) == 0:
+            return np.zeros(0, int), np.zeros((0, 2))
+        cc, ci, _, _ = self.det.detectBoard(gray, markerCorners=mc, markerIds=mi)
         if ci is None or len(ci) == 0:
             return np.zeros(0, int), np.zeros((0, 2))
         ids = ci.reshape(-1).astype(int)
