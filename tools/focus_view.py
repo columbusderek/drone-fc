@@ -115,28 +115,48 @@ class Viewer:
 
     # ---- capture thread
     def grab_loop(self):
+        """Read pairs until stopped.  If the stream drops (e.g. another program opened the camera),
+        show the error and keep trying to reopen it: the viewer runs until it is quit."""
+        while self.running:
+            try:
+                self._grab()
+            except Exception as e:
+                if not self.running:        # we closed the camera ourselves on the way out
+                    return
+                if self.error is None:
+                    print('capture stopped:', repr(e), '- reconnecting', flush=True)
+                self.error = repr(e) + ' - reconnecting'
+                if not hasattr(self.source, 'reopen'):
+                    return
+                time.sleep(1.0)
+                try:
+                    self.source.reopen()
+                except Exception as e2:
+                    self.error = repr(e2) + ' - retrying'
+
+    def _grab(self):
         n, t_last = 0, time.time()
-        try:
-            while self.running:
-                l, r, _ = self.source.read()
-                st = {}
-                for eye, img in (('L', l), ('R', r)):
-                    tr = self.track[eye]
-                    v = tr.update(focus_score(img, self.roi))
-                    st[eye] = {'score': v, 'peak': tr.peak, 'frac': tr.fraction(), 'sat': saturation(img)}
-                n += 1
-                now = time.time()
-                with self.lock:
-                    self.pair = (l, r)
-                    self.stats.update(st)
-                    self.stats['sat_warn'] = max(st['L']['sat'], st['R']['sat']) > 0.005
-                    if now - t_last >= 1.0:
-                        self.stats['fps'] = n / (now - t_last)
-                        n, t_last = 0, now
-        except Exception as e:  # camera gone: report on the page and in the console
-            if self.running:        # (not when we closed it ourselves on the way out)
-                self.error = repr(e)
-                print('capture stopped:', self.error, flush=True)
+        while self.running:
+            l, r, _ = self.source.read()
+            if self.error is not None:          # back after a drop: controls need setting again
+                self.error = None
+                print('capture resumed', flush=True)
+                if self.stats.get('exposure'):
+                    threading.Thread(target=self.set_exposure, args=(self.stats['exposure'],), daemon=True).start()
+            st = {}
+            for eye, img in (('L', l), ('R', r)):
+                tr = self.track[eye]
+                v = tr.update(focus_score(img, self.roi))
+                st[eye] = {'score': v, 'peak': tr.peak, 'frac': tr.fraction(), 'sat': saturation(img)}
+            n += 1
+            now = time.time()
+            with self.lock:
+                self.pair = (l, r)
+                self.stats.update(st)
+                self.stats['sat_warn'] = max(st['L']['sat'], st['R']['sat']) > 0.005
+                if now - t_last >= 1.0:
+                    self.stats['fps'] = n / (now - t_last)
+                    n, t_last = 0, now
 
     def image(self):
         with self.lock:
@@ -151,7 +171,7 @@ class Viewer:
             status += '   HIGHLIGHTS CLIPPED: lower the exposure'
         cv2.putText(img, status, (10, img.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 200, 255), 1, cv2.LINE_AA)
         if self.error:
-            cv2.putText(img, 'CAPTURE STOPPED: ' + self.error[:80], (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+            cv2.putText(img, 'NO CAMERA: ' + self.error[:90], (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
         return img
 
     def jpeg(self):

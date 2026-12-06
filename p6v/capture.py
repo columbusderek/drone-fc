@@ -63,7 +63,14 @@ class CameraSource:
         if rotate not in (0, 180):
             raise ValueError('rotate must be 0 or 180')
         self.layout, self.swap, self.rotate = layout, swap, rotate
-        self.caps = [open_(spec_left)] + ([open_(spec_right)] if layout == 'two' else [])
+        self._open = open_
+        self.specs = [spec_left] + ([spec_right] if layout == 'two' else [])
+        self.caps = [open_(x) for x in self.specs]
+
+    def reopen(self):
+        """Close and open the device(s) again (after a dropped stream)."""
+        self.close()
+        self.caps = [self._open(x) for x in self.specs]
 
     def read(self):
         frames = []
