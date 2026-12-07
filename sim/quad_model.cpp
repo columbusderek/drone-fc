@@ -7,13 +7,6 @@ namespace sim {
 using fc::Quat;
 using fc::Vec3;
 
-namespace {
-// Motor positions (body FRD) and yaw reaction sign, matching fc::QuadXMixer.
-constexpr float kPosX[4] = {1.0f, -1.0f, -1.0f, 1.0f};
-constexpr float kPosY[4] = {1.0f, 1.0f, -1.0f, -1.0f};
-constexpr float kSpin[4] = {1.0f, -1.0f, 1.0f, -1.0f};  // +1 = CCW from above = +yaw reaction
-}  // namespace
-
 QuadModel::QuadModel(const QuadParams& p, unsigned seed) : p_(p), rng_(seed) {}
 
 float QuadModel::hover_command() const {
@@ -22,7 +15,6 @@ float QuadModel::hover_command() const {
 }
 
 void QuadModel::step(float dt, const float cmd[4]) {
-    const float d = p_.arm * 0.70710678f;
     float thrust_total = 0.0f;
     Vec3 torque;
     float sum_cmd = 0.0f;
@@ -34,14 +26,15 @@ void QuadModel::step(float dt, const float cmd[4]) {
         const float w_prev = s_.w[i];
         s_.w[i] += (w_target - s_.w[i]) * (dt / (tau + dt));
         const float w_dot = (s_.w[i] - w_prev) / dt;
-        s_.phase[i] = std::fmod(s_.phase[i] + s_.w[i] * dt * kSpin[i], 2.0f * fc::kPi);
+        s_.phase[i] = std::fmod(s_.phase[i] + s_.w[i] * dt * p_.geom.motor[i].spin, 2.0f * fc::kPi);
 
         const float t = p_.k_thrust * s_.w[i] * s_.w[i];
         thrust_total += t;
         // r x F with F = (0, 0, -t): roll = -y t, pitch = x t.
-        torque.x += -kPosY[i] * d * t;
-        torque.y += kPosX[i] * d * t;
-        torque.z += kSpin[i] * (p_.k_torque * s_.w[i] * s_.w[i] + p_.rotor_inertia * w_dot);
+        const fc::MotorPosition& mp = p_.geom.motor[i];
+        torque.x += -mp.y * t;
+        torque.y += mp.x * t;
+        torque.z += mp.spin * (p_.k_torque * s_.w[i] * s_.w[i] + p_.rotor_inertia * w_dot);
     }
 
     // Battery: simple sag with average command.

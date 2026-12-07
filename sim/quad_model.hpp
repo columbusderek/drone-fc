@@ -1,19 +1,21 @@
 // Rigid-body quad model for SITL (stage D3). Simple on purpose: enough physics to tune the rate
 // and angle loops and to trigger every failsafe, not a substitute for the tether (D7).
 //
-// Frames as in core: body FRD, world NED. Motor layout and spin directions as in fc::QuadXMixer.
+// Frames as in core: body FRD, world NED. Motor positions and spin directions from
+// QuadParams::geom (fc::MixerGeometry, the same type the flight controller's mixer uses).
 #pragma once
 
 #include <random>
 
 #include "fc/math.hpp"
+#include "fc/mixer.hpp"
 
 namespace sim {
 
 struct QuadParams {
     float mass = 1.35f;                       // kg, AUW from the design tab
-    fc::Vec3 inertia{0.012f, 0.012f, 0.022f}; // kg m^2, estimate for a 7" with a front vision block
-    float arm = 0.1575f;                      // m, centre to motor (315 mm diagonal)
+    fc::Vec3 inertia{0.013f, 0.012f, 0.023f}; // kg m^2, estimate: 7" deadcat (wide front arms) + vision block
+    fc::MixerGeometry geom = fc::kDeadcatGeometry;  // motor positions from the centre of mass
     float k_thrust = 4.6e-6f;                 // N / (rad/s)^2  -> 24.5 N (2.5 kg) per motor at w_max
     float k_torque = 0.015f * 4.6e-6f;        // N m / (rad/s)^2 (yaw reaction)
     float w_max = 2300.0f;                    // rad/s at full command (~22 krpm, 2807 1300KV on 6S)

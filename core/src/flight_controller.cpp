@@ -17,6 +17,7 @@ void FlightController::init(const FcConfig& cfg, uint32_t (*clock_us)()) {
     arming_.configure(cfg.arming);
     failsafe_.configure(cfg.failsafe);
     motor_health_.configure(cfg.motor_health);
+    mixer_.configure(cfg.geometry);  // invalid geometry -> mixer outputs zero, arming refused
     estimator_.configure(cfg.mahony);
     estimator_.reset();
 
@@ -226,7 +227,8 @@ void FlightController::rc_update() {
     ai.throttle = rc_.throttle;
     ai.rc_valid = rc_.valid && (failsafe_.flags() & kFsRcLoss) == 0;
     const float a = in_->accel.norm();
-    ai.sensors_healthy = gyro_ok_ && a > 0.5f * kGravity && a < 1.5f * kGravity;
+    // An unusable mixer geometry also blocks arming (reported as a sensor/health refusal).
+    ai.sensors_healthy = gyro_ok_ && a > 0.5f * kGravity && a < 1.5f * kGravity && mixer_.valid();
     ai.imu_calibrated = gyro_cal_done_;
     ai.failsafe_disarm = action == FailsafeAction::Disarm;
     arming_.update(ai);

@@ -16,7 +16,7 @@ Safety rules: [../AGENTS.md](../AGENTS.md). Last updated 2026-12-06.
             +------------------------------+--------------------------------+
   core/     |  FlightController                                             |  no heap, no
             |   disarm path | gyro health/cal | RPM notch + LPF | scheduler |  exceptions, no
-            |   Mahony estimator | angle loop | rate PIDs | quad-X mixer    |  hardware
+            |   Mahony estimator | angle loop | rate PIDs | quad mixer      |  hardware
             |   RC decode | arming | failsafe | motor health | log record   |
             +---------------------------------------------------------------+
 ```
@@ -51,7 +51,15 @@ Jetson (50 Hz in, 10–50 Hz out), all as scheduler tasks.
 - **Angle loop** (500 Hz): quaternion tilt error between the estimate and the stick target
   (max 35°, current heading), times `angle_kp`, gives the roll/pitch rate setpoints. Yaw stick is
   always a rate. Stick forward = nose down.
-- **Mixer**: quad-X (M0 FR CCW, M1 RR CW, M2 RL CCW, M3 FL CW, top view). Priority: roll/pitch,
+- **Mixer**: built from the real motor positions (`FcConfig::geometry`, measured from the centre of
+  mass) by inverting the thrust/torque allocation matrix once at start-up, so each axis demand
+  makes only that torque. The frame is a deadcat (front arms spread wide to keep the props out of
+  the cameras' view); on it the yaw pattern moves the narrow rear pair more than the front pair
+  (front 0.69, rear 1.0), and the collective share follows the centre of mass. Roll and pitch stay
+  ±1 on a left/right-symmetric frame. `kDeadcatGeometry` is **provisional** until the D6 frame CAD
+  and weigh-in; then put in the measured positions. A geometry that cannot control every axis
+  (motors in a line, wrong spins, centre of mass outside the motors) zeroes the mixer and blocks
+  arming. Motors: M0 FR CCW, M1 RR CW, M2 RL CCW, M3 FL CW, top view. Priority: roll/pitch,
   then yaw with what headroom is left, then collective thrust shifted so all motors fit in
   [0, 1]. Armed idle 5 %. Per-axis saturation goes back to the PIDs.
 - **Estimator**: Mahony complementary filter. Disarmed: kp 2, ki 0.3 (fast, learns gyro bias).
@@ -64,7 +72,7 @@ Jetson (50 Hz in, 10–50 Hz out), all as scheduler tasks.
 | | kp | ki | kd | D LPF | I limit |
 |---|---|---|---|---|---|
 | Roll/pitch rate | 0.25 | 0.30 | 0.0045 | 80 Hz | 0.15 |
-| Yaw rate | 1.0 | 1.0 | 0 | — | 0.20 |
+| Yaw rate | 1.3 | 1.0 | 0 | — | 0.20 |
 | Angle | 8 rad/s per rad | | | | |
 
 Units: PID output is a normalised torque demand into the mixer (1.0 = full differential), input
@@ -97,12 +105,13 @@ bench that this disarms. The 250 ms frame timeout covers a dead receiver or cabl
 
 ## Measured so far (PC, 2026-12-06)
 
-- Unit tests: 55 cases in 10 groups, all pass. Simulator: 6 scenarios, all pass.
+- Unit tests: 62 cases in 10 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry).
 - `FlightController::step()` on the PC: 0.34 µs mean, p99 0.7 µs (`fc_sim --bench 120`). On the
   H7 expect something like 10–40× that; measure with the DWT cycle counter in D0.
 - Cortex-M7 link check: 14.6 kB text, 1.9 kB data, no heap, no exception runtime.
 - Sim (see plots from `tools/plot_log.py`): hover tilt RMS 0.47° (the simulated accelerometer
-  bias; needs accel calibration), roll rate step rise 38 ms with 6 % overshoot, angle step rise
+  bias; needs accel calibration), roll rate step rise 38 ms with 6 % overshoot, yaw rate step rise 59 ms with 5 % overshoot
+  (yaw kp 1.3 after the deadcat mixer; 1.6 starts to ring), angle step rise
   ~0.2 s, RC loss → disarm 251 ms, motor failure → disarm 121 ms, switch off → disarm on the next
   frame.
 

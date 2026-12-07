@@ -1,15 +1,30 @@
-// Quad-X motor mixer.
+// Quad motor mixer built from the real motor positions.
 //
-// Motor numbering (top view, nose up), body frame FRD:
+// Motor numbering (top view, nose up), body frame FRD (+x forward, +y right, +z down):
 //
-//        M3 (FL, CW) ------- M0 (FR, CCW)      nose (+x) up the page, +y to the right
-//              |                 |
-//              |      [FC]       |
-//              |                 |
-//        M2 (RL, CCW) ------ M1 (RR, CW)
+//        M3 (FL, CW)              M0 (FR, CCW)      deadcat: front motors spread wider
+//                 \              /                 so their props stay out of the
+//                  \   [FC]     /                  stereo cameras' view
+//                   \          /
+//              M2 (RL, CCW)  M1 (RR, CW)
 //
-// CCW props push the body clockwise seen from above (+yaw in FRD), so speeding up
-// M0/M2 yaws right. Left motors give +roll (right side down); front motors give +pitch (nose up).
+// CCW props push the body clockwise seen from above (+yaw in FRD), so speeding up M0/M2 yaws
+// right. Left motors give +roll (right side down); front motors give +pitch (nose up).
+//
+// How the coefficients are made (once, at configure(), not in the loop): the allocation matrix
+//   B = [ 1 ... 1 ; -y_i ; x_i ; spin_i ]
+// maps per-motor thrust to (collective, roll torque, pitch torque, yaw torque). With four motors
+// B is square, so its inverse gives, for each axis, the motor pattern that makes that torque and
+// nothing else. On a deadcat two columns change from the plain X table: yaw (the narrow rear pair
+// must move more, or every yaw command would also roll the quad, since the front and rear pairs
+// sit at different distances from the centre line) and collective (the pair nearer the centre of
+// mass carries more of the weight). Roll and pitch stay +/-1 on a left/right-symmetric frame.
+// Each axis column is then scaled so its largest coefficient is 1 (so the rate PID gains keep
+// their meaning: on a symmetric X this reproduces the classic +/-1 table exactly), and the
+// collective column so its mean is 1.
+//
+// Positions are measured from the centre of mass. Only ratios matter (units cancel), and the
+// yaw-torque constant only scales the yaw column, which the normalisation removes.
 //
 // Saturation policy: roll/pitch first (scaled down together if their spread is more than the
 // full motor range), yaw gets what headroom is left, then collective thrust is shifted so all
@@ -20,6 +35,34 @@
 #include "fc/pid.hpp"
 
 namespace fc {
+
+struct MotorPosition {
+    float x;     // m forward of the centre of mass
+    float y;     // m right of the centre of mass
+    float spin;  // +1 = prop turns CCW seen from above (+yaw reaction), -1 = CW
+};
+
+struct MixerGeometry {
+    MotorPosition motor[4];  // M0 FR, M1 RR, M2 RL, M3 FL
+};
+
+// Symmetric X, 315 mm diagonal (the layout the simulator was first tuned on).
+inline constexpr MixerGeometry kQuadXGeometry{{
+    {0.1114f, 0.1114f, 1.0f},
+    {-0.1114f, 0.1114f, -1.0f},
+    {-0.1114f, -0.1114f, 1.0f},
+    {0.1114f, -0.1114f, -1.0f},
+}};
+
+// Deadcat 7" frame. PROVISIONAL until the frame CAD and weigh-in (D6): replace with the measured
+// motor positions relative to the measured centre of mass. Front props 290 mm apart, rear 200 mm
+// (22 mm between the rear 7" discs), 220 mm front to rear, ~330 mm diagonal.
+inline constexpr MixerGeometry kDeadcatGeometry{{
+    {0.100f, 0.145f, 1.0f},
+    {-0.120f, 0.100f, -1.0f},
+    {-0.120f, -0.100f, 1.0f},
+    {0.100f, -0.145f, -1.0f},
+}};
 
 struct MixerInput {
     float throttle = 0.0f;  // collective, 0..1
@@ -36,17 +79,34 @@ struct MixerOutput {
     bool thrust_limited = false;
 };
 
-class QuadXMixer {
+class Mixer {
 public:
     static constexpr int kMotors = 4;
-    static constexpr float kRoll[kMotors] = {-1.0f, -1.0f, 1.0f, 1.0f};
-    static constexpr float kPitch[kMotors] = {1.0f, -1.0f, -1.0f, 1.0f};
-    static constexpr float kYaw[kMotors] = {1.0f, -1.0f, 1.0f, -1.0f};
-    // Mixer gains apply to half the spread: a demand of 1.0 on roll moves the left motors +1 and
-    // the right motors -1 relative to each other only after this scale.
+    // Mixer gains apply to half the spread: a demand of 1.0 on roll moves the motors with the
+    // largest roll coefficient by +/-0.5.
     static constexpr float kAxisScale = 0.5f;
 
+    Mixer() { configure(kDeadcatGeometry); }
+
+    // Builds the coefficients. Returns false (and leaves the mixer invalid: all outputs zero)
+    // if the geometry cannot control every axis, e.g. motors in a line or spin directions wrong.
+    bool configure(const MixerGeometry& g);
+    bool valid() const { return valid_; }
+
     MixerOutput mix(const MixerInput& in) const;
+
+    // Coefficients, for tests and the log header.
+    float thrust_coef(int i) const { return thr_[i]; }
+    float roll_coef(int i) const { return roll_[i]; }
+    float pitch_coef(int i) const { return pitch_[i]; }
+    float yaw_coef(int i) const { return yaw_[i]; }
+
+private:
+    bool valid_ = false;
+    float thr_[kMotors] = {1, 1, 1, 1};
+    float roll_[kMotors] = {0, 0, 0, 0};
+    float pitch_[kMotors] = {0, 0, 0, 0};
+    float yaw_[kMotors] = {0, 0, 0, 0};
 };
 
 }  // namespace fc

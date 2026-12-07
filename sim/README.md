@@ -8,8 +8,8 @@ interfaces (`SitlBoard`), call `FlightController::step()`, write the motors, wri
 
 | Part | Model | Values (estimates, refine with real data) |
 |---|---|---|
-| Body | rigid body, Euler's equations | 1.35 kg, I = (0.012, 0.012, 0.022) kg m² |
-| Geometry | quad-X, 315 mm diagonal | arm 0.1575 m |
+| Body | rigid body, Euler's equations | 1.35 kg, I = (0.013, 0.012, 0.023) kg m² |
+| Geometry | deadcat, same `fc::MixerGeometry` as the flight code (`kDeadcatGeometry`, provisional until D6) | front motors x +0.100 m, y ±0.145 m; rear x −0.120 m, y ±0.100 m (from the centre of mass) |
 | Motors | first-order lag on speed, thrust = k ω², yaw torque = k_q ω² + rotor inertia × dω/dt | τ 30 ms up / 40 ms down, ω_max 2300 rad/s (2.5 kg thrust each), k_q/k = 0.015 m |
 | Aero | linear + quadratic drag, angular damping | 0.25 N/(m/s), 0.03 N/(m/s)² |
 | Gravity, ground | NED, flat ground at z = 0 (lands level, no bounce) | |

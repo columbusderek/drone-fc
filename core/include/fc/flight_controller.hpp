@@ -38,7 +38,7 @@ struct FcConfig {
     // (docs/FC_FIRMWARE.md, "Tuning"); start the real quad at about half of these on the tether.
     PidGains rate_roll{0.25f, 0.30f, 0.0045f, 0.0f, 0.15f, 1.0f, 80.0f};
     PidGains rate_pitch{0.25f, 0.30f, 0.0045f, 0.0f, 0.15f, 1.0f, 80.0f};
-    PidGains rate_yaw{1.0f, 1.0f, 0.0f, 0.0f, 0.20f, 1.0f, 0.0f};
+    PidGains rate_yaw{1.3f, 1.0f, 0.0f, 0.0f, 0.20f, 1.0f, 0.0f};  // 1.3: deadcat yaw (see mixer.hpp)
 
     // Stick limits.
     float max_rate_rp = 400.0f * kDegToRad;   // rate mode, roll/pitch
@@ -47,7 +47,8 @@ struct FcConfig {
     float angle_kp = 8.0f;                    // rad/s per rad of tilt error
     float angle_max_rate = 250.0f * kDegToRad;
 
-    // Motors.
+    // Motors. Geometry: measured motor positions from the centre of mass (see mixer.hpp).
+    MixerGeometry geometry = kDeadcatGeometry;
     float motor_idle = 0.05f;                 // armed idle (0..1)
     float throttle_low = 0.05f;               // below this: on ground, PIDs held at zero
 
@@ -124,7 +125,7 @@ private:
     Failsafe failsafe_;
     MotorHealth motor_health_;
     MahonyEstimator estimator_;
-    QuadXMixer mixer_;
+    Mixer mixer_;
     Pid pid_[3];
     Biquad3 gyro_lpf_;
     Biquad3 accel_lpf_;

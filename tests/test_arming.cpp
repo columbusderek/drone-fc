@@ -235,8 +235,8 @@ struct Bench {
     uint32_t step_n = 0;
     bool rc_alive = true;
 
-    explicit Bench(bool arm_switch_at_boot = false) {
-        fc.init(FcConfig{});
+    explicit Bench(bool arm_switch_at_boot = false, const FcConfig& cfg = FcConfig{}) {
+        fc.init(cfg);
         set_rc(0.0f, arm_switch_at_boot);
         in.accel = Vec3{0, 0, -kGravity};
         in.battery_v = 24.0f;
@@ -391,6 +391,15 @@ TEST(disarm_path, no_rc_receiver_never_arms) {
     Bench b;
     b.in.rc.count = 0;
     b.run_ms(2000);
+    CHECK(!b.fc.armed());
+    CHECK(b.motors_zero());
+}
+
+TEST(disarm_path, bad_mixer_geometry_refuses_to_arm) {
+    FcConfig cfg;
+    for (auto& m : cfg.geometry.motor) m.spin = 1.0f;  // all props the same way: no yaw control
+    Bench b(false, cfg);
+    b.arm();
     CHECK(!b.fc.armed());
     CHECK(b.motors_zero());
 }
