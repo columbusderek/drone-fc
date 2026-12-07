@@ -1,0 +1,517 @@
+# FC PCB rev A: hardware design (D5)
+
+Status: **design document for review. No schematic yet.** KiCad capture starts only after Derek
+has reviewed this file and answered the open questions in section 7.
+
+Goal: one 30.5 mm board that flies the 7" 6S quad now, and already carries every connection the
+vision system (Jetson, stereo beam, Pico sync board) will need, so adding them needs no respin.
+
+Sources: [FC_FIRMWARE.md](FC_FIRMWARE.md), [AGENTS.md](../AGENTS.md), and the "Drone design" tab
+of the PAROL6 → Drone Vision doc. Parts and stock were looked up on 2026-12-06.
+
+Safety: nothing in this document powers an ESC or motors. The ESC connector pin order is
+**unconfirmed** (section 4.3). Before the board is ever connected to the V50A, Derek checks it
+against the real ESC with a meter, ESC unpowered. AGENTS.md rules apply to every later bring-up step.
+
+Files:
+
+| File | What it is |
+|---|---|
+| `hw/pinmap.csv` | The pin map. Single source; edit this, not the .ioc |
+| `tools/pinmap.py` | Checks the CSV against ST's pin database and writes the .ioc and the table in 2.2 |
+| `hw/fc_rev_a.ioc` | STM32CubeMX project (generated): pins, labels, 480 MHz clock tree |
+| `docs/fc_drone_layout.svg` | Top view of the drone electronics (section 6) |
+
+---
+
+## 1. Interfaces
+
+### 1.1 Flight (populated and used from day one)
+
+| Interface | Purpose | Peripheral | Rate | Connector |
+|---|---|---|---|---|
+| BMI088 IMU | Gyro 2 kHz + accel, drives the control loop | SPI1 (alone on the bus), CS_ACC + CS_GYRO, INT3 (gyro DRDY) → EXTI7, INT1 (accel DRDY) → EXTI8 | 7.5 MHz SCK; gyro 2 kHz, accel 1.6 kHz | on board |
+| BMP581 baro | Altitude | SPI4 (own bus), CS, INT → EXTI3 | 7.5 MHz SCK; 50 Hz | on board, foam over port |
+| M10 GPS | Position, time | UART4 | 230400 (boots at 38400, configured by UBX) | J_GPS, JST-GH 8 |
+| Compass on GPS mast | Heading | I2C1 | 400 kHz | J_GPS |
+| GPS PPS | Time base sync | TIM5_CH1 input capture | 1 Hz | J_GPS |
+| FS-iA6B i-BUS | RC input | USART6 RX | 115200, 7 ms frames | J_RC, JST-GH 4 |
+| i-BUS sensor (optional) | Telemetry to the transmitter | USART6 TX | 115200 | J_RC |
+| 4 x bidirectional DShot600 | Motor commands out, eRPM in on the same pin | TIM1 CH1–CH4, one DMA stream per channel | 600 kbit/s, every 2 kHz loop | J_ESC, JST-SH 8 |
+| ESC telemetry (optional) | KISS/BLHeli telemetry wire | UART8 RX | 115200 | J_ESC pin TLM |
+| Battery voltage | Pack monitoring | ADC1_INP10 via 100k/10k divider | 1 kHz sampled, 50 Hz used | J_ESC pin VBAT |
+| ESC current | Pack current | ADC1_INP5 | same | J_ESC pin CURR |
+| microSD | Full-rate logs | SDMMC1, 4-bit | 25 MHz first, 50 MHz later | on board |
+| USB-C | Config, log download, DFU | OTG_FS device, VBUS sense on PA9 | Full speed | J_USB |
+| SWD + SWO | Programming, debugging | SYS | — | TC2030-NL pads |
+| Buzzer | Arming/failsafe/lost-model beeps | TIM4_CH3 PWM → AO3400A | ~4 kHz | 2 pads |
+| 2 LEDs | Status (green), warning (red) | GPIO | — | on board |
+| Remote ID module | MAVLink OpenDroneID | USART1 | 57600 | J_RID, JST-GH 4 |
+
+### 1.2 Vision (fitted now, used later)
+
+| Interface | Purpose | Peripheral | Rate | Connector |
+|---|---|---|---|---|
+| Jetson link | MAVLink 2 | USART2 with RTS/CTS | 921600 8N1 | J_JET, JST-GH 6 |
+| Camera frame sync | Exposure timestamps on the FC clock | TIM5_CH4 input capture (same 32-bit timer as PPS) | 30–60 Hz | J_SYNC |
+| Sync board / beam IMU UART | Pico sync board or a beam IMU | USART3 | up to 921600 | J_SYNC, JST-GH 10 |
+| Sync board / beam IMU I2C | Alternative to the UART | I2C4 | 400 kHz | J_SYNC |
+| 2 GPIOs | Trigger out / spare | PA15 (TIM2_CH1), PB4 (TIM3_CH1) | — | J_SYNC |
+| Jetson 12 V monitor | Sees the Jetson supply sag or drop | ADC1_INP18 via 100k/12k divider | 50 Hz | J_VJET, JST-GH 2 |
+
+Change from the design tab: the tab puts the baro on SPI2. On the LQFP100, SPI2's free pins are
+PB13–PB15 or PC2_C/PC3_C; PB13 is the Nucleo's Ethernet pin and the _C pads are analog-switch pins.
+SPI4 (PE2/PE5/PE6) is free on both boards, so the baro goes there.
+
+---
+
+## 2. Pin map (STM32H743VIT6, LQFP100)
+
+### 2.1 How it was made and checked
+
+There is no CubeMX on this PC, so the map was built from ST's own pin database (the XML files
+CubeMX reads, from github.com/STMicroelectronics/STM32_open_pin_data) and checked by
+`tools/pinmap.py`:
+
+- every pin exists on the STM32H743VITx LQFP100 and can carry its signal; AF numbers from ST's GPIO data;
+- no pin or signal is used twice; each EXTI line is used once;
+- each SPI/UART/I2C/SDMMC/USB has the pins it needs;
+- every pin also exists on the NUCLEO-H753ZI, and pins the Nucleo wires to its own parts are flagged.
+
+Result: 60 pins, 0 errors. `hw/fc_rev_a.ioc` is generated from the same CSV.
+**Action for Derek:** open it once in STM32CubeMX (any 6.x) and let it re-save; CubeMX fills in the
+derived clock values and will flag anything it reads differently from this hand-written file.
+
+To re-run (ST's XML is copyrighted, so it is fetched, not committed):
+
+```powershell
+python tools/pinmap.py --md
+```
+
+(the curl lines to fetch the three XML files are at the top of `tools/pinmap.py`).
+
+### 2.2 Pin table
+
+| Pin | LQFP100 # | Signal | AF | Net | Group | Connector | Notes |
+|---|---|---|---|---|---|---|---|
+| PD14 | 61 | TIM4_CH3 | AF2 | BUZZER | flight | J_BUZ | PWM into AO3400A low-side switch |
+| PB1 | 35 | ADC1_INP5 |  | CURR_SENSE | flight | J_ESC | ESC current output; scale TBD (open question) |
+| PC0 | 15 | ADC1_INP10 |  | VBAT_SENSE | flight | J_ESC | 100k/10k divider; 36.3 V full scale |
+| PE0 | 97 | UART8_RX | AF8 | ESC_TLM | flight | J_ESC | optional ESC serial telemetry 115200 |
+| PE11 | 41 | TIM1_CH2 | AF1 | DSHOT_M1 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH2; M1 rear-right |
+| PE13 | 43 | TIM1_CH3 | AF1 | DSHOT_M2 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH3; M2 rear-left |
+| PE14 | 44 | TIM1_CH4 | AF1 | DSHOT_M3 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH4; M3 front-left |
+| PE9 | 39 | TIM1_CH1 | AF1 | DSHOT_M0 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH1; M0 front-right |
+| PA0 | 22 | TIM5_CH1 | AF2 | GPS_PPS | flight | J_GPS | input capture on 32-bit TIM5 (1 MHz system timebase) |
+| PB8 | 95 | I2C1_SCL | AF4 | MAG_SCL | flight | J_GPS | compass on GPS mast; 400 kHz; 2.2k pull-ups on board |
+| PB9 | 96 | I2C1_SDA | AF4 | MAG_SDA | flight | J_GPS |  |
+| PD0 | 81 | UART4_RX | AF8 | GPS_RX | flight | J_GPS | GPS TX to FC RX |
+| PD1 | 82 | UART4_TX | AF8 | GPS_TX | flight | J_GPS | FC TX to GPS RX; 230400 after UBX config (M10 boots at 38400) |
+| PC6 | 63 | USART6_TX | AF7 | RC_SENS | flight | J_RC | optional i-BUS sensor port (half-duplex telemetry) |
+| PC7 | 64 | USART6_RX | AF7 | RC_IBUS | flight | J_RC | FS-iA6B i-BUS servo port; 115200 8N1 not inverted |
+| PB6 | 92 | USART1_TX | AF7 | RID_TX | flight | J_RID | Remote ID module MAVLink OpenDroneID 57600 |
+| PB7 | 93 | USART1_RX | AF7 | RID_RX | flight | J_RID |  |
+| PA13 | 72 | SYS_JTMS-SWDIO | AF0 | SWDIO | flight | J_SWD | TC2030 pads |
+| PA14 | 76 | SYS_JTCK-SWCLK | AF0 | SWCLK | flight | J_SWD |  |
+| PB3 | 89 | SYS_JTDO-SWO | AF0 | SWO | flight | J_SWD | trace output |
+| PA11 | 70 | USB_OTG_FS_DM | AF10 | USB_DM | flight | J_USB | USB-C device; DFU via BOOT0 button |
+| PA12 | 71 | USB_OTG_FS_DP | AF10 | USB_DP | flight | J_USB |  |
+| PA9 | 68 | GPIO_Input |  | USB_VBUS | flight | J_USB | VBUS via 22k/33k divider (5.25 V -> 3.15 V) so the pin stays in range when the MCU is unpowered |
+| PA5 | 29 | SPI1_SCK | AF5 | IMU_SCK | flight | internal | BMI088 SPI1; kernel PLL1Q 120 MHz /16 = 7.5 MHz |
+| PA6 | 30 | SPI1_MISO | AF5 | IMU_MISO | flight | internal | BMI088 SDO1+SDO2 tied |
+| PB12 | 51 | GPIO_Output |  | IMU_CS_ACC | flight | internal | BMI088 CSB1; idle high; pulse once after power-up to select SPI |
+| PB2 | 36 | GPIO_Output |  | LED_WARN | flight | internal | red |
+| PC10 | 78 | SDMMC1_D2 | AF12 | SD_D2 | flight | internal |  |
+| PC11 | 79 | SDMMC1_D3 | AF12 | SD_D3 | flight | internal |  |
+| PC12 | 80 | SDMMC1_CK | AF12 | SD_CK | flight | internal | kernel PLL1Q 120 MHz; run at 50 MHz max (25 MHz first) |
+| PC3_C | 18 | ADC3_INP1 |  | V5_SENSE | flight | internal | 10k/10k divider; ADC3 analog watchdog for brown-out |
+| PC8 | 65 | SDMMC1_D0 | AF12 | SD_D0 | flight | internal | microSD 4-bit |
+| PC9 | 66 | SDMMC1_D1 | AF12 | SD_D1 | flight | internal |  |
+| PD11 | 58 | GPIO_Output |  | IMU_CS_GYRO | flight | internal | BMI088 CSB2; idle high |
+| PD15 | 62 | GPIO_Input |  | SD_DETECT | flight | internal | card-detect switch; pull-up |
+| PD2 | 83 | SDMMC1_CMD | AF12 | SD_CMD | flight | internal |  |
+| PD7 | 88 | SPI1_MOSI | AF5 | IMU_MOSI | flight | internal | BMI088 SDA |
+| PE15 | 45 | GPIO_Output |  | LED_STATUS | flight | internal | green |
+| PE2 | 1 | SPI4_SCK | AF5 | BARO_SCK | flight | internal | BMP581 SPI4; kernel PCLK2 120 MHz /16 = 7.5 MHz |
+| PE3 | 2 | GPXTI3 |  | BARO_INT | flight | internal | BMP581 INT data-ready |
+| PE4 | 3 | GPIO_Output |  | BARO_CS | flight | internal | BMP581 CSB; idle high |
+| PE5 | 4 | SPI4_MISO | AF5 | BARO_MISO | flight | internal | BMP581 SDO |
+| PE6 | 5 | SPI4_MOSI | AF5 | BARO_MOSI | flight | internal | BMP581 SDI |
+| PE7 | 37 | GPXTI7 |  | IMU_INT_GYRO | flight | internal | BMI088 INT3 gyro data-ready 2 kHz; Nucleo PG7 OVCR also uses EXTI7 |
+| PE8 | 38 | GPXTI8 |  | IMU_INT_ACC | flight | internal | BMI088 INT1 accel data-ready |
+| PH0 | 12 | RCC_OSC_IN |  | HSE_IN | flight | internal | 8 MHz crystal (same frequency as the Nucleo ST-LINK MCO) |
+| PH1 | 13 | RCC_OSC_OUT |  | HSE_OUT | flight | internal |  |
+| PE1 | 98 | UART8_TX | AF8 | ESC_TLM_TX | flight | testpad | unused by ESCs; test pad only (CubeMX async mode needs a TX pin) |
+| PD3 | 84 | USART2_CTS | AF7 | JET_CTS | vision | J_JET |  |
+| PD4 | 85 | USART2_RTS | AF7 | JET_RTS | vision | J_JET |  |
+| PD5 | 86 | USART2_TX | AF7 | JET_TX | vision | J_JET | Jetson MAVLink 921600 8N1 with RTS/CTS |
+| PD6 | 87 | USART2_RX | AF7 | JET_RX | vision | J_JET |  |
+| PA15 | 77 | GPIO_Input |  | SYNC_GPIO1 | vision | J_SYNC | also TIM2_CH1 if a second capture/trigger is needed |
+| PA3 | 25 | TIM5_CH4 | AF2 | CAM_FSYNC | vision | J_SYNC | frame-sync input capture from B0266 or Pico sync board |
+| PB4 | 90 | GPIO_Input |  | SYNC_GPIO2 | vision | J_SYNC | also TIM3_CH1 |
+| PD12 | 59 | I2C4_SCL | AF4 | SYNC_SCL | vision | J_SYNC | beam IMU or sync board I2C; 2.2k pull-ups on board |
+| PD13 | 60 | I2C4_SDA | AF4 | SYNC_SDA | vision | J_SYNC |  |
+| PD8 | 55 | USART3_TX | AF7 | SYNC_TX | vision | J_SYNC | sync board / beam IMU UART; on the Nucleo this is the ST-LINK VCP |
+| PD9 | 56 | USART3_RX | AF7 | SYNC_RX | vision | J_SYNC |  |
+| PA4 | 28 | ADC1_INP18 |  | VJET12_SENSE | vision | J_VJET | 100k/12k divider; 30.8 V full scale (survives an accidental 6S connection) |
+
+Free pins kept for rework (bring out to test pads where routing allows): PA1, PA2, PA7, PA8, PA10,
+PB0, PB5, PB10, PB11, PB13, PB14, PB15, PC1, PC2_C, PC4, PC5, PC13, PD10, PE10, PE12.
+PC14/PC15 (LSE) are unused: no 32 kHz crystal, the RTC isn't needed (GPS gives time).
+
+### 2.3 Clocks
+
+| Clock | Setting | Value |
+|---|---|---|
+| HSE | 8 MHz crystal (Nucleo gets 8 MHz from the ST-LINK MCO, so the same code runs on both) | 8 MHz |
+| PLL1 | M=1, N=120, P=2, Q=8, R=2 | VCO 960 MHz; P 480 MHz; Q 120 MHz |
+| SYSCLK / CPU | PLL1P, VOS0 (needed above 400 MHz) | 480 MHz |
+| HCLK (AXI/AHB) | /2 | 240 MHz |
+| APB1/2/3/4 | /2 each | 120 MHz |
+| Timers (TIM1/4/5) | 2 x APB | 240 MHz |
+| SPI1 kernel | PLL1Q (default spi123sel) | 120 MHz → /16 = **7.5 MHz** |
+| SPI4 kernel | PCLK2 (default spi45sel) | 120 MHz → /16 = **7.5 MHz** |
+| SDMMC1 kernel | PLL1Q | 120 MHz → CLKDIV=2 gives 30 MHz to start; for 50 MHz, move SDMMC to PLL2R = 100 MHz with CLKDIV=1 |
+| USART/UART kernel | PCLK1/PCLK2 | 120 MHz: 921600 baud has +0.16 % error, 230400 and 115200 below 0.1 % |
+| USB | HSI48 with CRS synced to USB SOF | 48 MHz |
+| ADC | per_ck or PLL2P, chosen in CubeMX | ≤ 36 MHz for 16-bit |
+
+SPI clock check: BMI088 allows 10 MHz, BMP581 12 MHz. 7.5 MHz leaves margin for the 3 cm traces.
+A BMI088 gyro burst (7 bytes) takes about 8 µs; an accel burst (8 bytes with the dummy byte) about 9 µs.
+Firmware notes: the accel wakes in I2C mode until it sees one rising edge on CSB1, and every accel
+read returns a dummy byte first.
+
+### 2.4 Timers and DMA (bidirectional DShot check)
+
+| Timer | Use |
+|---|---|
+| TIM1 CH1–CH4 | 4 x DShot600 on PE9/PE11/PE13/PE14. One advanced timer for all four motors, so all four frames start on the same update |
+| TIM4 CH3 | Buzzer PWM |
+| TIM5 (32-bit) | Free-running 1 MHz system time base (`hal::Clock`, wraps after 71 min). CH1 = GPS PPS capture, CH4 = camera frame-sync capture: both on the same clock as every sensor sample |
+| TIM2 CH1 / TIM3 CH1 | Optional on SYNC_GPIO1/2 |
+| TIM6/TIM7 | Scheduler ticks (no pins) |
+
+Bidirectional DShot: each motor pin sends a 16-bit frame (timer at 240 MHz, period 400 counts = 1.667 µs
+per bit, duty 150 for 0 and 300 for 1, inverted for bidir), then the firmware switches that channel to
+input capture and records edges of the ESC's 5/4-speed GCR reply on the same pin. That needs one DMA
+request per channel, not TIM1 burst DMA, because the four channels switch direction separately.
+The H743's DMAMUX routes TIM1_CH1..CH4 requests to any stream, so this is a firmware choice, not a pin
+choice, and it is the same method Betaflight uses on H7. Each motor line gets a 10 kΩ pull-up to 3.3 V
+(idle-high bus for bidir) and a 47 Ω series resistor.
+
+DMA plan (14 of 16 streams; BDMA for ADC3):
+
+| Stream | DMA1 | DMA2 |
+|---|---|---|
+| 0 | TIM1_CH1 | USART2_RX (Jetson) |
+| 1 | TIM1_CH2 | USART2_TX (Jetson) |
+| 2 | TIM1_CH3 | UART4_RX (GPS) |
+| 3 | TIM1_CH4 | USART6_RX (i-BUS) |
+| 4 | SPI1_RX (IMU) | UART8_RX (ESC TLM) |
+| 5 | SPI1_TX | ADC1 (VBAT, CURR, VJET12) |
+| 6 | SPI4_RX (baro) | spare (SDMMC1 has its own IDMA) |
+| 7 | SPI4_TX | spare |
+
+USART1 (Remote ID), USART3 (sync), UART4 TX, the I2C buses and USB use interrupts/FIFO or their own
+DMA. DMA1/2 cannot reach DTCM: DMA buffers live in AXI SRAM or SRAM1–3 with cache maintenance or an
+MPU non-cacheable region. BDMA (ADC3) only reaches SRAM4.
+
+### 2.5 What the Nucleo can and cannot test before the board is ordered
+
+Every pin in the map is on the NUCLEO-H753ZI's ST morpho headers, and the H753 is the H743 plus crypto,
+so D1 and D4 on the Nucleo exercise the same peripherals, pins, AFs, DMA streams and clock tree.
+
+Things the Nucleo **can** test, with care:
+
+- EXTI7: the Nucleo's USB over-current input PG7 also uses EXTI7. Leave that interrupt off in Nucleo builds.
+- USART3 on PD8/PD9 is the ST-LINK virtual COM port on the Nucleo: test the sync UART against the PC.
+- PE1 (UART8 TX test pad) is the Nucleo's yellow LED: harmless.
+- USB on PA9/PA11/PA12 matches the Nucleo's user USB port, so DFU and USB CDC test as-is.
+
+Things the Nucleo **cannot** test (first checked on the rev A board):
+
+1. The power tree: reverse-polarity FET, TVS, buck, IMU LDO, USB/UBEC ORing, brown-out behaviour on a real UBEC.
+2. The 8 MHz crystal and its load capacitors (the Nucleo feeds HSE from the ST-LINK MCO in bypass mode).
+3. BMI088 noise on its own LDO and the board's layout; the Grove/breakout boards on flying wires are worse, so bench numbers are pessimistic.
+4. The real connectors, harness lengths, ESD parts, and the ESC connector pin order.
+5. The PC3_C analog-switch pad for V5_SENSE (the Nucleo has PC3_C too, on the Arduino A2 header, so this can be tested partly).
+6. microSD socket, card detect and SDMMC signal quality at 50 MHz on short traces.
+7. Thermal: the MCU next to the IMU on a 36 mm board.
+
+---
+
+## 3. Power tree
+
+```
+ UBEC 5 V (own 6S lead) ──J_PWR──► TVS SMAJ5.0A ─► AO3401A (reverse-polarity P-FET) ─┐
+                                                                                    ├─► 5V_MAIN ──┬─► TLV62569 buck ─► 3V3 (MCU, SD, baro, LEDs, I/O)
+ USB-C VBUS ──► USBLC6 ─► B5819W Schottky ─────────────────────────────────────────┘             ├─► TPS7A2033 LDO ─► 3V3_IMU (BMI088 VDD + VDDIO only)
+                                                                                                  ├─► polyfuse 0.5 A ─► 5V to J_GPS, J_RC
+                                                                                                  ├─► polyfuse 0.5 A ─► 5V to J_RID, J_SYNC
+                                                                                                  └─► buzzer
+ 6S pack ──XT60── ESC (motors) ──J_ESC VBAT pin──► 100k/10k divider ─► ADC (sense only, no power)
+ 6S pack ──XT60── Pololu D36V50F12 12 V ─► Jetson (own lead; the FC only senses it via J_VJET)
+```
+
+### 3.1 Rails
+
+| Rail | Source | Protection | Notes |
+|---|---|---|---|
+| 5V_IN | External UBEC (on hand), own lead from the pack | SMAJ5.0A TVS at the connector (clamps ~9 V at 40 A), 22 µF + 100 nF | The V50A has no BEC. UBEC set to 5.0–5.3 V |
+| 5V_MAIN | 5V_IN through AO3401A, or USB VBUS through a B5819W | P-FET blocks a reversed UBEC lead (gate to GND; ~60 mΩ at 4.5 V, 60 mV drop at 1 A) | 47 µF bulk |
+| 3V3 | TLV62569DBVR 2 A buck, 2.2 µH, 1.5 MHz | Output 22 µF | Feeds the MCU (VDD, VDDA via ferrite + 1 µF/100 nF, VBAT pin), microSD, BMP581, LEDs, pull-ups, 3V3 on J_SYNC |
+| 3V3_IMU | TPS7A2033 LDO from 5V_MAIN (not from the buck: the buck's ripple never reaches it) | — | Only the BMI088 (VDD and VDDIO). 7 µVrms noise, 300 mA, ~5 mA load |
+| VBAT sense | J_ESC VBAT pin | 100k (0805, 150 V) / 10k + 100 nF; 36.3 V full scale | Rated for 6S (25.2 V) plus 10 V spikes; even at 35 V the pin sees 3.2 V, and the 100k limits any fault current to < 0.35 mA |
+| VJET12 sense | J_VJET | 100k / 12k + 100 nF; 30.8 V full scale | Survives a 6S lead plugged in by mistake |
+| V5 sense | 5V_MAIN | 10k / 10k + 10 nF into PC3_C | Brown-out detector (3.3) |
+
+Back-feed: with only USB connected, 5V_MAIN (≈4.7 V) reaches J_PWR through the P-FET's channel. That
+is harmless to an unplugged connector and to a UBEC with its pack disconnected (most Betaflight FCs
+do the same). If it matters, an LM66100 ideal diode replaces the P-FET (open question 7).
+
+### 3.2 Current budget
+
+5V_MAIN (UBEC must supply at least 1.5 A; a 3 A UBEC gives 2x margin):
+
+| Load | Typical | Peak | Notes |
+|---|---|---|---|
+| 3V3 buck input (table below at 90 %) | 0.18 A | 0.40 A | |
+| IMU LDO | 0.01 A | 0.01 A | |
+| GPS M10 + compass | 0.05 A | 0.10 A | |
+| FS-iA6B | 0.05 A | 0.07 A | |
+| Remote ID module | 0.10 A | 0.30 A | ESP32-class module with Wi-Fi beacon + BLE |
+| Sync board (Pico) or beam IMU on J_SYNC | 0.03 A | 0.25 A | polyfuse 0.5 A shared with J_RID |
+| Buzzer | 0 | 0.03 A | |
+| **Total** | **0.42 A** | **1.16 A** | |
+
+3V3 (TLV62569, 2 A rated):
+
+| Load | Typical | Peak |
+|---|---|---|
+| STM32H743 at 480 MHz, VOS0, peripherals on | 0.20 A | 0.30 A |
+| microSD writing | 0.05 A | 0.20 A |
+| BMP581, pull-ups, misc | 0.01 A | 0.01 A |
+| LEDs | 0.004 A | 0.01 A |
+| 3V3 on J_SYNC (beam IMU) | 0.01 A | 0.10 A |
+| **Total** | **0.27 A** | **0.62 A** |
+
+### 3.3 Brown-out behaviour
+
+1. **MCU reset level:** option bytes set BOR level 3 (2.7 V), so the MCU resets cleanly before the
+   SD card (2.7 V minimum) or the flash misbehave. Set once at bring-up with STM32CubeProgrammer.
+2. **Early warning:** ADC3 samples V5_SENSE continuously with its analog watchdog set at 4.4 V. Below
+   that, an interrupt sets a flag, stops new SD writes and marks the log. 5V_MAIN bulk (47 µF + 22 µF)
+   and the buck's drop-out give about 0.3 ms between 4.4 V and the 3V3 rail falling, which is
+   enough to finish one 512-byte block but not to close a file. So the log is a pre-allocated
+   contiguous file written block by block with no FAT update in flight: a power cut loses at most the
+   last block.
+3. **In flight, losing 5 V = losing the FC.** The DShot frames stop and the ESC stops the motors on
+   signal loss (BLHeli_32 default, to be confirmed on this ESC in D4 with props off). There is no
+   way for the FC to keep the quad flying without 5 V, so the UBEC and its lead are flight-critical
+   parts: solder the UBEC input to the ESC's battery pads, not to a separate pigtail.
+4. **Dips:** the watchdog event is logged with a timestamp even when the rail recovers, so UBEC dips
+   during motor transients show up in the log.
+5. **Jetson brown-out** is seen on VJET12_SENSE; the firmware treats it like a heartbeat loss (drop
+   vision, keep flying), per FC_FIRMWARE.md.
+
+---
+
+## 4. Parts
+
+Stock checked on 2026-12-06 from LCSC's product API and the JLCPCB parts database (via jlcsearch).
+"JLC basic" parts carry no extended-part fee. Stock moves daily: recheck at order time.
+
+### 4.1 Main parts
+
+| Function | Part | LCSC # | LCSC stock | JLC stock | Notes |
+|---|---|---|---|---|---|
+| MCU | STM32H743VIT6, LQFP100 | C114409 | **0** | **0 (not listed)** | **OUT OF STOCK** — see 4.2 |
+| MCU alt. | STM32H743VGT6, LQFP100 (1 MB flash) | C730183 | 1,562 | 1,881 | Same die and pinout, half the flash. **Recommended** |
+| IMU | Bosch BMI088, LGA-16 3x4.5 | C194919 | 12,763 | 14,508 | ~$12.66 each; the most expensive part after the MCU |
+| Baro | Bosch BMP581, LGA-10 2x2 | C5362283 | 23,272 | 23,992 | |
+| 3V3 buck | TI TLV62569DBVR, SOT-23-5, 2 A | C141836 | 297,090 | 368,339 | |
+| Buck inductor | Taiyo Yuden MAMK2520T2R2M, 2.2 µH 1008 | C92925 | 6,510 | 6,966 | 1.9 A sat; enough for 0.6 A peak |
+| IMU LDO | TI TPS7A2033PDBVR, SOT-23-5 | C2862740 | 164,880 | 189,812 | Alt: LP5907MFX-3.3 C5370990 (TP clone, 167k) |
+| Reverse-polarity FET | AO3401A, SOT-23 | C15127 | 767,720 | 1,331,743 | JLC basic |
+| Buzzer FET | AO3400A, SOT-23 | C20917 | 446,510 | 1,059,771 | JLC basic |
+| Buzzer flyback | 1N4148WS, SOD-323 | C2128 | 2,576,650 | 4,547,818 | JLC basic |
+| USB ORing diode | B5819W, SOD-123 | C8598 | 1,207,640 | — | |
+| 5 V TVS | SMAJ5.0A, SMA | C3012429 | 4,000 | 4,015 | Low stock. Alt: SMBJ5.0A C2925436 (1,040) |
+| Crystal | TXC 7B008000F01, 8 MHz 3225, 8 pF | C648984 | 2,355 | 2,360 | Low stock. Alt: X50328MSB2GI C115962 (5032, 20 pF, 436,020), needs a bigger footprint |
+| USB ESD | USBLC6-2SC6 (ST), SOT-23-6 | C7519 | 18,825 | — | Alt: UMW USBLC6-2SC6 C2687116 (155,280) |
+| Signal ESD | TPESD9B5.0ST5G, SOD-923 | C2682268 | 55,760 | 57,032 | One per external signal line (~22 pcs). The 4-line SRV05-4 has only 5 in stock |
+| Polyfuse | JK-nSMD050-30, 1206, 0.5 A hold | C720075 | 572,740 | 583,421 | 2 pcs |
+| Buttons (BOOT0, RESET) | TS-1187A-B-A-B, 5.1 mm | C318884 | 195,000 | 458,225 | JLC basic |
+| LED green | KT-0603G | C12624 | 46,850 | 70,315 | |
+| LED red | KT-0603R | C2286 | 7,707,100 | — | JLC basic |
+| Passives | 0402/0603 resistors and MLCCs, 0805 for the VBAT divider | JLC basic | — | — | Chosen during schematic capture |
+
+### 4.2 MCU out of stock
+
+The STM32H743VIT6 has no stock at LCSC or JLCPCB today. Options, best first:
+
+1. **STM32H743VGT6 (C730183)** — the same chip with 1 MB flash instead of 2 MB. Same footprint, pins,
+   peripherals and RAM; the .ioc only changes `Mcu.CPN`. Our firmware is far below 1 MB (the D0 link
+   check uses 2 MB in `hal/stm32h7/link_check/stm32h743_check.ld`; it would change to 1024K).
+2. Buy VIT6 parts from DigiKey/Mouser and send them to JLCPCB as consigned parts (global sourcing).
+3. STM32H750VBT6 (C404010, 6,258 in stock): same pinout but only 128 KB flash. Code would have to run
+   from external QSPI flash, which brings back the cache-miss jitter the design tab avoids. Not recommended.
+
+Recommendation: draw the LQFP100 footprint, order VGT6, and keep VIT6 as a drop-in when stock returns.
+
+### 4.3 Connectors
+
+| Ref | Connector | LCSC # | LCSC / JLC stock | Pins (1 → n) |
+|---|---|---|---|---|
+| J_ESC | JST SM08B-SRSS-TB, SH 1.0 mm 8-pin | C160407 | 143,805 / 146,231 | Betaflight order (**to confirm**): VBAT, GND, CURR, TLM, M1, M2, M3, M4 |
+| J_GPS | JST-GH 8 (SH-SM08B-GHS-TB clone) | C42376901 | 72,595 / 45,246 | 5V, GND, GPS_TX(FC→GPS), GPS_RX, SCL, SDA, PPS, 3V3 (spare) |
+| J_RC | JST SM04B-GHS-TB, GH 4 | C189895 | 44,885 / 47,523 | 5V, GND, IBUS (RX), SENS (TX) |
+| J_RID | JST SM04B-GHS-TB, GH 4 | C189895 | as above | 5V, GND, TX, RX |
+| J_JET | JST SM06B-GHS-TB, GH 6 | C133065 | 28,245 / 29,262 | GND, TX, RX, CTS, RTS, GND |
+| J_SYNC | JST SM10B-GHS-TB, GH 10 | C2683602 | 36,640 / 36,721 | 5V, 3V3, GND, TX, RX, SCL, SDA, FSYNC, GPIO1, GPIO2 |
+| J_VJET | JST-GH 2 (XY-SM02B-GHS-TB clone) | C54582897 | 6,000 / 6,070 | VJET12, GND. **Genuine SM02B-GHS-TB (C189893) is out of stock** |
+| J_PWR | JST-GH 4 or two solder pads | C189895 | as above | 5V, 5V, GND, GND (GH is rated 1 A/pin; 2 pins each way give 2 A) |
+| J_USB | USB-C TYPE-C-31-M-12, 16-pin | C165948 | 332,375 / 358,540 | 5.1k CC pull-downs on CC1 and CC2 |
+| microSD | HRO TF-01A push-push with detect | C91145 | 95,510 / 95,558 | |
+| SWD | Tag-Connect TC2030-NL footprint | — | — | no part; pogo cable |
+| Buzzer | 2 pads | — | — | 5V, BUZ− |
+
+Notes:
+
+- The GH-8 and GH-2 picks are clones because the genuine JST parts are not stocked; they mate with
+  genuine GH housings. Genuine SM08B-GHS-TB can be consigned if wanted.
+- **ESC connector order.** The Betaflight "FC connector standard" document (2023) defines the 8-pin
+  ESC connector on a JST-SH, but its pin table is a schematic PDF I could not read reliably, and
+  ReadyMadeRC/T-Motor publish no V50A pinout. The order above is the one most 30.5 mm 4-in-1 ESCs
+  use. **Derek: check the V50A's silkscreen and its 8P/8P harness with a meter before the schematic
+  is drawn.** If the V50A differs, the FC follows the V50A (the harness is what we have), and the
+  CURR/TLM pins can be swapped with 0 Ω links if they are unsure.
+- Motor numbers on the ESC connector (M1–M4) are ESC channels, not arm positions. The firmware's
+  motor order (M0 front-right, M1 rear-right, M2 rear-left, M3 front-left) is mapped to ESC channels
+  by a table in the firmware, set in D4 with props off.
+
+---
+
+## 5. Board outline and layout rules
+
+### 5.1 Outline
+
+- 36 x 36 mm, M3 holes on a 30.5 mm square, 3.2 mm drilled, for M3 soft grommets (4 mm grommet
+  hole size: check the grommets on hand; the grommet needs a 7 mm copper-free ring).
+- Corner chamfers 3 mm. Arrow on the silkscreen pointing forward.
+- 4 layers, 1.6 mm, 1 oz outer / 0.5 oz inner, JLCPCB standard stack-up (JLC04161H-7628):
+  - L1: parts, signals.
+  - L2: **solid GND, no splits, no traces.**
+  - L3: 5V_MAIN and 3V3 pours, a few slow signals.
+  - L4: signals, power parts on the bottom.
+- Two-sided assembly: top = MCU, IMU, baro, crystal, LEDs, buttons, connectors; bottom = power
+  section (TVS, FET, buck, inductor, LDO), microSD, ESD diodes. This keeps the buck on the other
+  side of the ground plane from the IMU.
+
+### 5.2 Rules
+
+1. **IMU** (BMI088) within 3 mm of the board centre, its axes along the board's X (forward) and Y, on
+   the top side. Keep-out around it (5 x 6 mm) with no vias, no traces on L1 or L4 under it; stitched
+   GND ring. Its LDO directly next to it with 1 µF + 100 nF at the pins.
+2. **Buck** (inductor and switch node) on the bottom, in the rear corner by J_PWR, at least 10 mm
+   from the IMU. Small switch-node copper; input cap loop as tight as the footprint allows.
+3. **ESC connector and VBAT divider** at the rear edge, at least 10 mm from the IMU. The VBAT net runs
+   only from J_ESC pin 1 to the 100k resistor, which sits right at the connector, so 6S never travels
+   across the board.
+4. **DShot lines** from TIM1 pins straight to J_ESC, 47 Ω at the MCU, over unbroken GND.
+5. **Crystal** within 5 mm of PH0/PH1 with a GND guard; no traces under it.
+6. **SDMMC** traces under 25 mm, length-matched to ±2 mm, 22 Ω series on CK.
+7. **USB** D+/D− as a 90 Ω pair, USBLC6 at the connector.
+8. **ESD** diode at every external connector pin, at the connector, with a short via to GND.
+9. **Decoupling** 100 nF at each MCU VDD pin, 4.7 µF bulk, 2 x 2.2 µF on VCAP (H743 LDO mode). VDDA
+   through a ferrite bead.
+10. **Mounting holes** connected to GND through a 0 Ω/RC option, default not fitted (no ground loop
+    through the frame carbon).
+11. **Baro** away from the airflow under the props and from lit LEDs (BMP581 is light-sensitive);
+    open-cell foam over it in the build.
+12. Silkscreen: every connector's pin 1 and signal names, the board name/rev, and the forward arrow.
+
+### 5.3 Connector placement on the board (top view, arrow = forward)
+
+| Edge | Connectors | Why |
+|---|---|---|
+| Front | J_JET, J_SYNC | Vision block is in front of the stack on its dampers |
+| Rear | J_ESC (to the V50A below), J_PWR, J_VJET | ESC harness, UBEC and Jetson-regulator sense come from the battery side at the rear |
+| Left | J_RC, USB-C | Receiver on the left rear arm; USB reachable from the side of the frame |
+| Right | J_GPS, J_RID, microSD | GPS mast and Remote ID on the right rear; SD card reachable from the side |
+| Bottom side | buzzer pads | Buzzer taped under the stack |
+
+The exact position along each edge is set in layout; the ESC edge depends on where the V50A's
+connector is (open question).
+
+---
+
+## 6. Drone electronics layout
+
+See [fc_drone_layout.svg](fc_drone_layout.svg) (top view, front up).
+
+- Centre: avionics stack, V50A at the bottom, FC on top, both on soft grommets, 30.5 mm M3.
+- Front: vision block (Jetson dev kit + B0266 HAT + stereo beam) on 4 dampers, separate from the stack.
+- Underneath, towards the rear: 6S battery; XT60 lead out the rear.
+- Rear top: GPS mast. Rear left: receiver, antennas at 90°. Rear right: Remote ID module.
+- Right side (power side): battery lead, ESC power, UBEC, Jetson regulator (D36V50F12) near the XT60.
+- Left side (signal side): receiver, FC ↔ Jetson, sync leads.
+
+### 6.1 Harness
+
+Power runs (right side of the frame):
+
+| Run | From → to | Wire | Connector | Length (est.) |
+|---|---|---|---|---|
+| P1 Main | Battery XT60 → ESC pads | 12 AWG silicone | XT60 + solder | 120 mm |
+| P2 ESC bulk cap | ESC pads | 35 V 1000 µF low-ESR (or 2 x 470 µF) | solder | short |
+| P3 UBEC in | ESC battery pads → UBEC | 22 AWG | solder | 60 mm |
+| P4 FC 5 V | UBEC out → FC J_PWR | 22 AWG pair (26 AWG in GH crimps x2) | JST-GH 4 | 80 mm |
+| P5 Jetson supply in | XT60 pigtail → D36V50F12, 220 µF 50 V at its input | 18 AWG | solder / XT30 | 100 mm |
+| P6 Jetson supply out | D36V50F12 → Jetson barrel jack | 18 AWG | 5.5 x 2.5 mm PP3-002B | 150 mm |
+| P7 Motors | ESC → motors | motor leads | solder | per arm |
+
+Signal runs (left side of the frame; twisted with their ground):
+
+| Run | From → to | Wires | FC connector | Length (est.) |
+|---|---|---|---|---|
+| S1 ESC | FC J_ESC → V50A | 8, 1 mm SH harness supplied with the ESC | JST-SH 8 | 30 mm |
+| S2 GPS | FC J_GPS → M10 on mast | 7–8 | JST-GH 8 | 150 mm |
+| S3 Receiver | FC J_RC → FS-iA6B i-BUS servo port | 4 (or 3) | JST-GH 4 | 100 mm |
+| S4 Remote ID | FC J_RID → RID module | 4 | JST-GH 4 | 100 mm |
+| S5 Jetson | FC J_JET → Jetson 40-pin header UART (Orin Nano: TX 8, RX 10, RTS 11, CTS 36; check for the module used) | 6 | JST-GH 6 | 150 mm |
+| S6 Sync | FC J_SYNC → Pico sync board / B0266 sync / beam IMU | up to 10 | JST-GH 10 | 150 mm |
+| S7 Jetson 12 V sense | D36V50F12 output → FC J_VJET | 2 | JST-GH 2 | 150 mm |
+| S8 Buzzer | FC pads → buzzer | 2 | solder | 30 mm |
+
+Rules: power and signal runs on opposite sides of the frame; where they must cross, cross at 90°.
+The S5/S6 runs reach the damped vision block, so they get a service loop and never pull on the block.
+
+---
+
+## 7. Open questions for Derek
+
+1. **ESC 8-pin order on your V50A** (section 4.3): please read the silkscreen next to the ESC's
+   connector or meter the supplied 8P/8P harness, ESC unpowered. Also: is it the V50A or V50A SE,
+   and does it have a current-sensor output (CURR) and a telemetry pad (TLM)? Current scale (mV/A)?
+2. **MCU:** OK to order the **STM32H743VGT6** (1 MB) instead of the out-of-stock VIT6?
+3. **Where is the V50A's connector** (which edge)? That fixes the FC's rear edge orientation.
+4. **Remote ID module:** which one (and is it powered from 5 V)? Its connector assumes 5 V + UART.
+5. **UBEC:** which one on hand, its current rating (≥ 1.5 A needed, 3 A preferred) and set voltage.
+6. **J_PWR:** JST-GH 4 (pluggable) or solder pads (more robust)? Solder pads are more usual on 30 mm FCs.
+7. **USB back-feed:** accept the P-FET back-feed when only USB is connected (3.1), or spend an
+   LM66100 ideal diode on it?
+8. **Grommets:** M3 grommets on hand and their hole size (sets the hole and keep-out).
+9. **Sync board:** the Pico (RP2040) sync board at 3.3 V logic — is the 10-pin J_SYNC set right, or does
+   the B0266 HAT sync come in on a separate wire?
+10. **Two-sided assembly** at JLCPCB costs more than one-sided. OK, or try to fit everything on top?
+
+---
+
+## 8. Next steps (after review)
+
+1. Derek answers section 7; this document is updated.
+2. Open `hw/fc_rev_a.ioc` in CubeMX once and commit its re-saved version.
+3. KiCad schematic (only then), with ERC; then placement and routing per section 5; DRC with
+   JLCPCB's rules; BOM and CPL with the LCSC numbers above.
+4. Meanwhile, D1 and D4 on the Nucleo use exactly this pin map (D4 only with Derek's OK, props off).

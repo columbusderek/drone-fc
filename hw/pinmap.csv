@@ -1,0 +1,61 @@
+pin,signal,label,group,connector,notes
+PA5,SPI1_SCK,IMU_SCK,flight,internal,BMI088 SPI1; kernel PLL1Q 120 MHz /16 = 7.5 MHz
+PA6,SPI1_MISO,IMU_MISO,flight,internal,BMI088 SDO1+SDO2 tied
+PD7,SPI1_MOSI,IMU_MOSI,flight,internal,BMI088 SDA
+PB12,GPIO_Output,IMU_CS_ACC,flight,internal,BMI088 CSB1; idle high; pulse once after power-up to select SPI
+PD11,GPIO_Output,IMU_CS_GYRO,flight,internal,BMI088 CSB2; idle high
+PE7,GPXTI7,IMU_INT_GYRO,flight,internal,BMI088 INT3 gyro data-ready 2 kHz; Nucleo PG7 OVCR also uses EXTI7
+PE8,GPXTI8,IMU_INT_ACC,flight,internal,BMI088 INT1 accel data-ready
+PE2,SPI4_SCK,BARO_SCK,flight,internal,BMP581 SPI4; kernel PCLK2 120 MHz /16 = 7.5 MHz
+PE5,SPI4_MISO,BARO_MISO,flight,internal,BMP581 SDO
+PE6,SPI4_MOSI,BARO_MOSI,flight,internal,BMP581 SDI
+PE4,GPIO_Output,BARO_CS,flight,internal,BMP581 CSB; idle high
+PE3,GPXTI3,BARO_INT,flight,internal,BMP581 INT data-ready
+PD1,UART4_TX,GPS_TX,flight,J_GPS,FC TX to GPS RX; 230400 after UBX config (M10 boots at 38400)
+PD0,UART4_RX,GPS_RX,flight,J_GPS,GPS TX to FC RX
+PB8,I2C1_SCL,MAG_SCL,flight,J_GPS,compass on GPS mast; 400 kHz; 2.2k pull-ups on board
+PB9,I2C1_SDA,MAG_SDA,flight,J_GPS,
+PA0,TIM5_CH1,GPS_PPS,flight,J_GPS,input capture on 32-bit TIM5 (1 MHz system timebase)
+PC7,USART6_RX,RC_IBUS,flight,J_RC,FS-iA6B i-BUS servo port; 115200 8N1 not inverted
+PC6,USART6_TX,RC_SENS,flight,J_RC,optional i-BUS sensor port (half-duplex telemetry)
+PE9,TIM1_CH1,DSHOT_M0,flight,J_ESC,bidir DShot600; DMA request TIM1_CH1; M0 front-right
+PE11,TIM1_CH2,DSHOT_M1,flight,J_ESC,bidir DShot600; DMA request TIM1_CH2; M1 rear-right
+PE13,TIM1_CH3,DSHOT_M2,flight,J_ESC,bidir DShot600; DMA request TIM1_CH3; M2 rear-left
+PE14,TIM1_CH4,DSHOT_M3,flight,J_ESC,bidir DShot600; DMA request TIM1_CH4; M3 front-left
+PE0,UART8_RX,ESC_TLM,flight,J_ESC,optional ESC serial telemetry 115200
+PE1,UART8_TX,ESC_TLM_TX,flight,testpad,unused by ESCs; test pad only (CubeMX async mode needs a TX pin)
+PC0,ADC1_INP10,VBAT_SENSE,flight,J_ESC,100k/10k divider; 36.3 V full scale
+PB1,ADC1_INP5,CURR_SENSE,flight,J_ESC,ESC current output; scale TBD (open question)
+PC8,SDMMC1_D0,SD_D0,flight,internal,microSD 4-bit
+PC9,SDMMC1_D1,SD_D1,flight,internal,
+PC10,SDMMC1_D2,SD_D2,flight,internal,
+PC11,SDMMC1_D3,SD_D3,flight,internal,
+PC12,SDMMC1_CK,SD_CK,flight,internal,kernel PLL1Q 120 MHz; run at 50 MHz max (25 MHz first)
+PD2,SDMMC1_CMD,SD_CMD,flight,internal,
+PD15,GPIO_Input,SD_DETECT,flight,internal,card-detect switch; pull-up
+PA11,USB_OTG_FS_DM,USB_DM,flight,J_USB,USB-C device; DFU via BOOT0 button
+PA12,USB_OTG_FS_DP,USB_DP,flight,J_USB,
+PA9,GPIO_Input,USB_VBUS,flight,J_USB,VBUS via 22k/33k divider (5.25 V -> 3.15 V) so the pin stays in range when the MCU is unpowered
+PA13,SYS_JTMS-SWDIO,SWDIO,flight,J_SWD,TC2030 pads
+PA14,SYS_JTCK-SWCLK,SWCLK,flight,J_SWD,
+PB3,SYS_JTDO-SWO,SWO,flight,J_SWD,trace output
+PH0,RCC_OSC_IN,HSE_IN,flight,internal,8 MHz crystal (same frequency as the Nucleo ST-LINK MCO)
+PH1,RCC_OSC_OUT,HSE_OUT,flight,internal,
+PD14,TIM4_CH3,BUZZER,flight,J_BUZ,PWM into AO3400A low-side switch
+PE15,GPIO_Output,LED_STATUS,flight,internal,green
+PB2,GPIO_Output,LED_WARN,flight,internal,red
+PB6,USART1_TX,RID_TX,flight,J_RID,Remote ID module MAVLink OpenDroneID 57600
+PB7,USART1_RX,RID_RX,flight,J_RID,
+PD5,USART2_TX,JET_TX,vision,J_JET,Jetson MAVLink 921600 8N1 with RTS/CTS
+PD6,USART2_RX,JET_RX,vision,J_JET,
+PD3,USART2_CTS,JET_CTS,vision,J_JET,
+PD4,USART2_RTS,JET_RTS,vision,J_JET,
+PA3,TIM5_CH4,CAM_FSYNC,vision,J_SYNC,frame-sync input capture from B0266 or Pico sync board
+PD8,USART3_TX,SYNC_TX,vision,J_SYNC,sync board / beam IMU UART; on the Nucleo this is the ST-LINK VCP
+PD9,USART3_RX,SYNC_RX,vision,J_SYNC,
+PD12,I2C4_SCL,SYNC_SCL,vision,J_SYNC,beam IMU or sync board I2C; 2.2k pull-ups on board
+PD13,I2C4_SDA,SYNC_SDA,vision,J_SYNC,
+PA15,GPIO_Input,SYNC_GPIO1,vision,J_SYNC,also TIM2_CH1 if a second capture/trigger is needed
+PB4,GPIO_Input,SYNC_GPIO2,vision,J_SYNC,also TIM3_CH1
+PA4,ADC1_INP18,VJET12_SENSE,vision,J_VJET,100k/12k divider; 30.8 V full scale (survives an accidental 6S connection)
+PC3_C,ADC3_INP1,V5_SENSE,flight,internal,10k/10k divider; ADC3 analog watchdog for brown-out

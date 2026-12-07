@@ -120,7 +120,7 @@ hover-and-gentle flying.
 | D2 Estimator on the arm | estimator vs PAROL6 poses | < 1° still, < 2° moving | Estimator done and unit-tested on synthetic data (0.03° static, 0.5° max in a ±30° manoeuvre). Arm test to do |
 | D3 Simulation (SITL) | core flying a quad model; rate and angle loops tuned | stable hover, clean steps, every failsafe triggered | **Groundwork done:** model, 6 scenarios, gains tuned, RC loss / motor failure / disarm switch triggered. To do: low-battery, gyro-fault and overrun failsafes in sim (unit-tested only), wind/gusts, motor-model check against real thrust data |
 | D4 Motors, props off | DShot600 + RPM, arming, disarm switch, failsafes on the real ESC | bench failsafe checklist passes twice | Not started. **Needs Derek's explicit OK, props off** |
-| D5 FC PCB rev A | schematic, layout, JLCPCB, bring-up | D1 and D4 pass on the PCB | Not started |
+| D5 FC PCB rev A | schematic, layout, JLCPCB, bring-up | D1 and D4 pass on the PCB | Design doc [FC_HARDWARE.md](FC_HARDWARE.md), pin map `hw/pinmap.csv` / `hw/fc_rev_a.ioc`; waiting for Derek's review. No schematic yet |
 | D6 Frame | CAD, carbon, build, weigh | CoM within 10 mm, props out of camera view | Not started |
 | D7 Tethered | stand/tether, rate then angle | 60 s stable tethered hover, no saturation/vibration issue | Not started. Props on only with Derek present |
 | D8 First free flight | angle mode, open field, registered, Remote ID | three clean flights | Not started |

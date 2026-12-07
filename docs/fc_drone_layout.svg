@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 980" width="900" height="980" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <title>Drone electronics layout, top view (front up)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="900" height="980" fill="#ffffff"/>
+
+  <!-- Heading -->
+  <text x="20" y="30" font-size="20" font-weight="600" fill="#222">7" 6S quad: electronics layout, top view</text>
+  <text x="20" y="52" fill="#555">Deadcat frame, front up. Schematic placement, not to scale. Power runs on the right, signal runs on the left.</text>
+  <line x1="450" y1="120" x2="450" y2="75" stroke="#444" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="462" y="92" fill="#444" font-weight="600">FRONT</text>
+
+  <!-- Props and arms (deadcat: front arms swept wide) -->
+  <g stroke="#9aa3ad" stroke-width="14" stroke-linecap="round">
+    <line x1="450" y1="470" x2="170" y2="230"/>
+    <line x1="450" y1="470" x2="730" y2="230"/>
+    <line x1="450" y1="470" x2="255" y2="770"/>
+    <line x1="450" y1="470" x2="645" y2="770"/>
+  </g>
+  <g fill="none" stroke="#c9d1d9" stroke-width="2" stroke-dasharray="6 5">
+    <circle cx="170" cy="230" r="125"/>
+    <circle cx="730" cy="230" r="125"/>
+    <circle cx="255" cy="770" r="125"/>
+    <circle cx="645" cy="770" r="125"/>
+  </g>
+  <g fill="#6b7280">
+    <circle cx="170" cy="230" r="20"/><circle cx="730" cy="230" r="20"/>
+    <circle cx="255" cy="770" r="20"/><circle cx="645" cy="770" r="20"/>
+  </g>
+  <g fill="#fff" font-size="11" text-anchor="middle">
+    <text x="170" y="234">M3</text><text x="730" y="234">M0</text>
+    <text x="255" y="774">M2</text><text x="645" y="774">M1</text>
+  </g>
+  <g fill="#555" font-size="11" text-anchor="middle">
+    <text x="170" y="270">FL, CW</text><text x="730" y="270">FR, CCW</text>
+    <text x="255" y="810">RL, CCW</text><text x="645" y="810">RR, CW</text>
+  </g>
+
+  <!-- Frame body -->
+  <rect x="345" y="300" width="210" height="420" rx="18" fill="#2f3439" opacity="0.12" stroke="#2f3439" stroke-width="2"/>
+
+  <!-- Battery underneath, toward the rear (dashed = below the frame) -->
+  <rect x="365" y="500" width="170" height="210" rx="10" fill="#fde68a" fill-opacity="0.35" stroke="#b45309" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="450" y="680" text-anchor="middle" fill="#92400e" font-weight="600">6S 3300 mAh</text>
+  <text x="450" y="697" text-anchor="middle" fill="#92400e" font-size="11">underneath, toward the rear</text>
+
+  <!-- XT60 -->
+  <rect x="520" y="735" width="44" height="22" rx="3" fill="#facc15" stroke="#854d0e" stroke-width="2"/>
+  <text x="542" y="751" text-anchor="middle" font-size="11" font-weight="600" fill="#422006">XT60</text>
+
+  <!-- Vision block on dampers -->
+  <rect x="340" y="140" width="220" height="130" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+  <g fill="#fff" stroke="#1d4ed8" stroke-width="2">
+    <circle cx="352" cy="152" r="8"/><circle cx="548" cy="152" r="8"/>
+    <circle cx="352" cy="258" r="8"/><circle cx="548" cy="258" r="8"/>
+  </g>
+  <rect x="360" y="125" width="180" height="16" rx="4" fill="#1e3a8a"/>
+  <circle cx="380" cy="133" r="6" fill="#93c5fd"/><circle cx="520" cy="133" r="6" fill="#93c5fd"/>
+  <text x="450" y="137" text-anchor="middle" fill="#fff" font-size="10">stereo beam + B0266</text>
+  <text x="450" y="185" text-anchor="middle" fill="#1e3a8a" font-weight="600">Vision block</text>
+  <text x="450" y="203" text-anchor="middle" fill="#1e3a8a" font-size="12">Jetson dev kit + Pico sync board</text>
+  <text x="450" y="221" text-anchor="middle" fill="#1e3a8a" font-size="12">on 4 x damping balls</text>
+
+  <!-- Stack -->
+  <rect x="402" y="360" width="96" height="96" rx="6" fill="#d1fae5" stroke="#047857" stroke-width="2"/>
+  <rect x="416" y="374" width="68" height="68" rx="4" fill="#a7f3d0" stroke="#047857" stroke-width="1.5"/>
+  <g fill="#fff" stroke="#047857" stroke-width="1.5">
+    <circle cx="416" cy="374" r="5"/><circle cx="484" cy="374" r="5"/>
+    <circle cx="416" cy="442" r="5"/><circle cx="484" cy="442" r="5"/>
+  </g>
+  <text x="450" y="404" text-anchor="middle" font-weight="600" fill="#064e3b">FC rev A</text>
+  <text x="450" y="420" text-anchor="middle" font-size="11" fill="#064e3b">on V50A ESC</text>
+  
+  <!-- GPS mast rear top -->
+  <circle cx="450" cy="610" r="24" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+  <text x="450" y="607" text-anchor="middle" font-size="11" font-weight="600" fill="#4c1d95">GPS</text>
+  <text x="450" y="621" text-anchor="middle" font-size="10" fill="#4c1d95">mast</text>
+
+  <!-- Receiver rear left -->
+  <rect x="268" y="560" width="76" height="40" rx="5" fill="#fce7f3" stroke="#be185d" stroke-width="2"/>
+  <text x="306" y="578" text-anchor="middle" font-size="11" font-weight="600" fill="#831843">FS-iA6B</text>
+  <text x="306" y="592" text-anchor="middle" font-size="10" fill="#831843">receiver</text>
+  <line x1="275" y1="600" x2="235" y2="650" stroke="#be185d" stroke-width="2"/>
+  <line x1="275" y1="600" x2="225" y2="560" stroke="#be185d" stroke-width="2"/>
+  <text x="220" y="660" font-size="10" fill="#831843" text-anchor="end">antennas 90°</text>
+
+  <!-- Remote ID left middle -->
+  <rect x="268" y="470" width="76" height="40" rx="5" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="306" y="488" text-anchor="middle" font-size="11" font-weight="600" fill="#0c4a6e">Remote ID</text>
+  <text x="306" y="502" text-anchor="middle" font-size="10" fill="#0c4a6e">module</text>
+
+  <!-- UBEC and Jetson regulator on right (power side) -->
+  <rect x="566" y="560" width="78" height="40" rx="5" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+  <text x="605" y="578" text-anchor="middle" font-size="11" font-weight="600" fill="#7f1d1d">UBEC 5 V</text>
+  <text x="605" y="592" text-anchor="middle" font-size="10" fill="#7f1d1d">FC rail</text>
+  <rect x="566" y="430" width="78" height="44" rx="5" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+  <text x="605" y="448" text-anchor="middle" font-size="11" font-weight="600" fill="#7f1d1d">D36V50F12</text>
+  <text x="605" y="463" text-anchor="middle" font-size="10" fill="#7f1d1d">12 V Jetson reg.</text>
+
+  <!-- POWER RUNS (right side, red) -->
+  <g fill="none" stroke="#dc2626" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M542,735 L542,520 L498,456" stroke-width="5"/>
+    <path d="M542,600 L566,592" stroke-width="2.5"/>
+    <path d="M590,560 L520,470 L498,452" stroke-width="2.5"/>
+    <path d="M556,746 L668,746 L668,452 L644,452" stroke-width="3"/>
+    <path d="M605,430 L605,300 L548,262" stroke-width="3"/>
+  </g>
+  <g font-size="11" fill="#b91c1c">
+    <text x="440" y="770" text-anchor="end">P1 12 AWG, XT60 → ESC pads</text>
+    <text x="676" y="620">P3 ESC pads → UBEC</text>
+    <text x="676" y="700">P5 XT60 → Jetson reg.</text>
+    <text x="614" y="320">P6 12 V → Jetson</text>
+    <text x="614" y="335">(5.5 x 2.5 barrel)</text>
+    <text x="676" y="545">P4 UBEC 5 V → FC J_PWR</text>
+  </g>
+
+  <!-- SIGNAL RUNS (left side, blue) -->
+  <g fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M402,380 L330,330 L352,270"/>
+    <path d="M402,395 L320,340 L380,270"/>
+    <path d="M402,420 L344,490"/>
+    <path d="M410,456 L344,575"/>
+    <path d="M440,456 L450,586"/>
+  </g>
+  <path d="M498,440 L566,452" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 4"/>
+  <g font-size="11" fill="#1d4ed8">
+    <text x="318" y="318" text-anchor="end">S5 Jetson UART (J_JET)</text>
+    <text x="318" y="333" text-anchor="end">S6 sync (J_SYNC)</text>
+    <text x="262" y="530" text-anchor="end">S4 Remote ID</text>
+    <text x="262" y="620" text-anchor="end">S3 i-BUS</text>
+    <text x="470" y="540">S2 GPS</text>
+  </g>
+  <text x="532" y="430" font-size="10" fill="#6d28d9">S7</text>
+
+  <!-- Legend -->
+  <g transform="translate(20,860)">
+    <rect x="0" y="0" width="860" height="104" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="14" y="22" font-weight="600" fill="#222">Legend</text>
+    <line x1="14" y1="42" x2="54" y2="42" stroke="#dc2626" stroke-width="4"/>
+    <text x="62" y="46">Power run (battery, ESC, UBEC, Jetson 12 V): right side of the frame</text>
+    <line x1="14" y1="64" x2="54" y2="64" stroke="#2563eb" stroke-width="2.5"/>
+    <text x="62" y="68">Signal run (Jetson, sync, GPS, receiver, Remote ID): left side; cross power only at 90°</text>
+    <rect x="14" y="78" width="40" height="16" fill="#fde68a" fill-opacity="0.35" stroke="#b45309" stroke-dasharray="6 4"/>
+    <text x="62" y="91">Dashed outline = below the frame. Motor numbers are the firmware's (M0 FR, M1 RR, M2 RL, M3 FL). Stack: V50A + FC, 30.5 mm M3 on grommets; S1 is the ESC harness inside the stack; S7 = Jetson 12 V sense. Runs: FC_HARDWARE.md 6.1</text>
+  </g>
+</svg>
