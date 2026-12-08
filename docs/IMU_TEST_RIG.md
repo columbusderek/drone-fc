@@ -267,9 +267,12 @@ Notes:
 
 ## 6. Open questions for Derek
 
-1. PAROL6 payload: is ~250 g at the wrist OK in the poses T5–T8 need?
-2. Tripod or stand on hand for the bench, or should the plate get printed feet instead?
+None open.
 
-Answered: the Grove board has INT1–INT4 pads but no SPI pads (section 1); the GPS is the Holybro
+Answered (2026-12-08): ~250 g at the PAROL6 wrist is fine, with current headroom to spare. The
+bench mount is Derek's camera tripod, shared with the vision system's stereo head (same 1/4"-20
+interface: swap them as needed); rubber feet for flat-on-the-table use.
+
+Answered earlier: the Grove board has INT1–INT4 pads but no SPI pads (section 1); the GPS is the Holybro
 Micro M10 (u-blox M10 + IST8308; read the chip marking when it arrives, as Holybro's docs say
 IST8310).
