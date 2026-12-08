@@ -22,39 +22,36 @@ the camera is referenced after homing, and J3 then J2 go back on their switches 
 
 ---
 
-## 1. Key finding: the Grove BMI088 board is I2C only
+## 1. Key finding: the Grove BMI088 is I2C only, but its interrupt pins are on pads
 
-Seeed's page for the Grove 6-Axis Accelerometer & Gyroscope (BMI088) lists **I2C** as the only
-interface (accel 0x19/0x18, gyro 0x69/0x68). It has a 3.0 V LDO (XC6206P30) and MOSFET I2C
-level shifters, and it does not mention SPI or the interrupt pins INT1–INT4.
+Seeed's Grove 6-Axis Accelerometer & Gyroscope (BMI088) v1.0 uses **I2C** only (accel 0x19,
+gyro 0x69, set by the AD0/AD1 jumpers on the back). It has a 3.0 V LDO (XC6206P30), MOSFET I2C
+level shifters and 4.7k pull-ups to VCC. The photos of both sides show **INT1–INT4 on pads** on
+the back, at the chip end, and no SPI chip-select pads.
 
-The flight design runs the BMI088 on **SPI1, with the gyro data-ready interrupt starting each
-2 kHz loop** (FC_HARDWARE.md, FC_FIRMWARE.md). The Grove board cannot test either.
+The flight design runs the BMI088 on **SPI1, with the gyro data-ready interrupt (INT3) starting
+each 2 kHz loop** (FC_HARDWARE.md, FC_FIRMWARE.md). The Grove board tests the interrupt part of
+that, not the SPI part:
 
-| | Grove board (I2C) | What the flight board does |
+| | Grove board (I2C + INT pads) | What the flight board does |
 |---|---|---|
 | Bus | I2C, 400 kHz | SPI, 7.5 MHz |
 | One gyro read (6 bytes) | ~0.2 ms | ~8 µs |
-| 2 kHz gyro + accel | ~80 % of the bus: not workable | ~4 % |
-| Sample timing | timer-polled: aliasing and duplicate or missed samples | data-ready interrupt: exact |
-| Tests the INT → EXTI → loop path | no | yes |
+| Gyro at 2 kHz (DMA) + accel at 400 Hz | ~55 % of the bus: workable, to be confirmed in T2 | ~4 % |
+| Sample timing | INT3 data-ready → EXTI7 (PE7): exact | the same |
+| Tests the INT → EXTI → loop path | **yes**, on the same pins as rev A | yes |
 
-The Grove board **is** still useful for:
+So the Grove board covers:
 
 - the register-level driver logic (it is the same chip);
-- self-test, noise and bias at up to ~1 kHz;
-- temperature drift;
+- the data-ready → EXTI → loop path and missed-sample detection, at 1 kHz and probably 2 kHz;
+- self-test, noise, bias and temperature drift;
 - the arm calibration tests (T5–T8 below), which need only 100–500 Hz.
 
-Not on the Grove board: the D1 exit (2 kHz on SPI with no missed samples), loop jitter under
-real interrupts, and the IMU LDO and layout. **These are tested on the rev A flight board**, with
-no intermediate IMU board. The SPI driver differs from the I2C one only in the bus layer (the
-register map is the same chip), and rev A carries safeguards for a first IMU bring-up: test pads,
-an LDO bypass link and a fallback header (FC_HARDWARE.md section 5.2).
-
-First check when it arrives: look at the Grove board for pads labelled CSB1/CSB2/SDO/INT. If
-the BMI088's SPI and INT pins reach pads, fine wires can turn it into an SPI board and the SPI
-bus layer and DRDY path can be tried early. If not, it stays I2C.
+Left for the **rev A flight board** (no intermediate IMU board): the SPI bus layer at 7.5 MHz,
+and the IMU's own LDO and layout. The SPI driver differs from the I2C one only in the bus layer,
+and rev A carries safeguards for a first IMU bring-up: test pads, an LDO bypass link and a
+fallback header (FC_HARDWARE.md section 5.2).
 
 ---
 
@@ -81,7 +78,7 @@ foreach ($p in "plate","imu_carrier","gps_mast","arm_adapter") { & "C:\Program F
 | IMU (Grove BMI088) | Front, centre line, 36 mm ahead of the mount | Separate printed carrier: the board drops into a 1 mm pocket that sets its yaw to the plate edges; 2 x M2; carrier held by 2 x M3 from below |
 | BMP581 | Front right | 2 x M2 on the plate; open-cell foam over it |
 | FS-iA6B receiver | Front left | Printed cradle + cable tie |
-| GPS M10 + compass | Front right corner, on a 60 mm mast | Mast spigot + M3 from below; GPS strapped to a 38 mm pad. Keeps the compass ~60 mm from the Nucleo and its USB cable |
+| GPS (Holybro Micro M10 + compass) | Front right corner, on a 60 mm mast | Mast spigot + M3 from below; GPS strapped to a 38 mm pad. Keeps the compass ~60 mm from the Nucleo and its USB cable |
 | Cable-tie slots | Along both long edges and beside the sensors | Strain relief for every jumper bundle |
 | Engraved arrow "X FWD" | Front edge | Defines the plate's +x = drone body +x |
 
@@ -119,14 +116,24 @@ D2 calibrates the exact IMU-to-plate rotation anyway; the pocket only makes it s
 | 4 | M3 x 20 self-tapping (or M3 + inserts) | Nucleo standoffs |
 | 3 | M3 x 6 | IMU carrier (2), mast (1) |
 | 4 | M2 x 6 self-tapping | IMU and baro boards |
+| 1 | Stripboard ~25 x 30 mm + 20 male header pins | Bus board (3V3, 5V, GND, SCL, SDA) |
+| ~25 | Female-female Dupont jumpers, 10–15 cm | Nucleo and bus-board wiring |
+| 1 | Grove 4-pin to female Dupont cable | Grove BMI088 |
+| 1 | JST-GH 1.25 mm 6-pin to Dupont pigtail, 15 cm (ordered) | Holybro Micro M10 |
+| — | 30 AWG wire | Grove INT3/INT1 pads (and the GPS PPS tap, optional) |
 | — | Cable ties 3 mm, rubber feet, open-cell foam | |
 
 ### 2.5 Measure before printing (values marked TBC in the .scad)
 
 1. Nucleo-144: outline 133.34 x 70 mm (ST), **hole positions** (not published in what I found).
-2. Grove BMI088: outline (assumed 20 x 40 Grove twin unit) and hole positions; parts on the underside (carrier relief).
-3. Adafruit BMP581: outline and holes; check that its SPI pins are broken out.
-4. FS-iA6B case size; M10 GPS module size.
+2. Grove BMI088 v1.0: outline (Grove twin unit, ~20 x 40 mm) and its three mounting tabs (two at the
+   connector-end corners, one mid-way along the far end), which stick out past the 20 mm width;
+   the chip's position (near the far end); the INT pads on the back need a wire slot in the carrier.
+   Axes on the silkscreen: mounted chip up with the long side across the plate and the X arrow
+   forward, the chip's X/Y/Z equal the plate's +x forward / +y left / +z up.
+3. Adafruit BMP581 (product 6407): outline and holes. SPI is broken out (Adafruit guide).
+4. FS-iA6B case size; Holybro Micro M10 (32 x 26 x 9 mm without case, 14 g): its holes, and
+   whether the 38 mm mast pad fits.
 5. The printed PAROL6 gripper holder block (as for the marker cube).
 
 ### 2.6 Mass and the arm
@@ -142,29 +149,42 @@ plate saves ~40 g if needed.
 ## 3. Wiring (Nucleo pins = the PCB pin map)
 
 Every signal uses the same MCU pin as `hw/pinmap.csv`, so drivers and DMA set-up written on the
-rig move to the PCB unchanged. Find the pins on the Nucleo's ST morpho headers (CN11/CN12) by
-their silkscreen names.
+rig move to the PCB unchanged. All wires go to the ST morpho headers CN11/CN12, which have no pin
+names printed: count from pin 1 using ST UM2407 table 22 (odd numbers in one row, even in the
+other). Diagram: [`d1_rig_wiring.svg`](d1_rig_wiring.svg), generated by `tools/rig_wiring.py`.
 
-| Sensor | Signal | Nucleo pin | Notes |
-|---|---|---|---|
-| Grove BMI088 | SCL / SDA | PB8 / PB9 | I2C1, shared with the GPS compass (addresses differ) |
-| BMI088 on SPI (only if the Grove has SPI/INT pads, question 1) | SCK / MISO / MOSI | PA5 / PA6 / PD7 | SPI1, as on rev A |
-| | CS accel / CS gyro | PB12 / PD11 | |
-| | INT3 gyro DRDY / INT1 accel DRDY | PE7 / PE8 | EXTI7 / EXTI8; leave the Nucleo's PG7 USB over-current interrupt off |
-| BMP581 | SCK / MISO / MOSI / CS / INT | PE2 / PE5 / PE6 / PE4 / PE3 | SPI4 (if the Adafruit board breaks SPI out; else I2C1) |
-| M10 GPS | TX→RX / RX←TX / PPS | PD0 / PD1 / PA0 | UART4, TIM5_CH1 capture |
-| Compass (on the GPS) | SCL / SDA | PB8 / PB9 | I2C1 |
-| FS-iA6B | i-BUS | PC7 | USART6 RX |
-| Log to PC | TX / RX | PD8 / PD9 | USART3 = the ST-LINK virtual COM port: no wires |
-| Power | 3V3, 5V, GND | Nucleo headers | Powered from the ST-LINK USB; GPS and receiver on 5 V (~0.15 A total) |
+![D1 rig wiring](d1_rig_wiring.svg)
+
+| Device | Pin | Goes to | MCU pin | Notes |
+|---|---|---|---|---|
+| Grove BMI088 | GND / VCC | bus GND / bus 3V3 | — | 3.3 V, not 5 V: its I2C pull-ups go to VCC |
+| | SDA / SCL | bus SDA / bus SCL | PB9 / PB8 | I2C1; accel 0x19, gyro 0x69 |
+| | INT3 pad (wire) | CN12-44 | PE7 | Gyro data-ready, EXTI7. Leave the Nucleo's PG7 USB over-current interrupt off (same EXTI line) |
+| | INT1 pad (wire) | CN12-40 | PE8 | Accel data-ready, EXTI8 |
+| Holybro Micro M10 | 5V / GND | bus 5V / CN11-60 | — | Needs 4.7–5.2 V; ≤ 0.2 A |
+| (u-blox M10 + IST8308) | RX / TX | CN11-55 / CN11-57 | PD1 / PD0 | UART4; module default 115200 |
+| | SCL / SDA | bus SCL / bus SDA | PB8 / PB9 | Compass at 0x0C, on I2C1 with the Grove |
+| | PPS (if tapped) | CN11-28 | PA0 | TIM5_CH1 capture. Not on the connector: a wire from the PPS LED's resistor, optional |
+| Adafruit BMP581 | Vin / GND | bus 3V3 / CN11-49 | — | 3Vo not connected |
+| | SCL/SCK, SDO, SDA/SDI | CN11-46, CN11-50, CN11-62 | PE2, PE5, PE6 | SPI4 |
+| | CS / INT | CN11-48 / CN11-47 | PE4 / PE3 | CS idle high; INT = data-ready |
+| FS-iA6B | i-BUS SERVO signal / + / − | CN12-19 / bus 5V / CN12-20 | PC7 | USART6 RX, 115200 |
+| Bus board | SDA / SCL / 3V3 / 5V / GND in | CN12-5 / CN12-3 / CN11-16 / CN11-18 / CN11-20 | | Stripboard, 5 strips x 4 male pins: splits the shared lines |
+| Log to PC | — | — | PD8 / PD9 | USART3 = the ST-LINK virtual COM port: no wires |
+
+Power: everything runs from the ST-LINK USB (500 mA): the Nucleo ~0.25 A, GPS ≤ 0.2 A, receiver
+~0.05 A, sensors < 0.01 A. Check that the 5V pin reads at least 4.75 V with the GPS running; if
+not, feed the Nucleo's 5V_EXT (CN11-6, JP2 on EXT) from a 5 V supply.
 
 Wiring rules:
 
-- Jumpers to the IMU no longer than 10 cm, with a ground wire run alongside each signal group;
-  every bundle tied down at the slots, so nothing moves when the arm turns.
-- Start SPI at 1.9 MHz (/64) on flying leads and step up to 7.5 MHz only if the error counters
+- Jumpers to the IMU no longer than 10 cm. Solder 30 AWG wires to INT3 and INT1 before the board
+  goes into its carrier (the pads face down), and twist them along the Grove cable.
+- Every bundle tied down at the slots, so nothing moves when the arm turns.
+- Start SPI4 at 1.9 MHz (/64) on flying leads and step up to 7.5 MHz only if the error counters
   stay at zero.
-- Female Dupont housings on the Nucleo side; no loose single pins.
+- Female Dupont housings on every Nucleo and bus-board pin; no loose single pins.
+- Check 3V3, 5V and GND on the headers with a meter before plugging anything in.
 
 ---
 
@@ -177,14 +197,14 @@ alongside the tests. "Grove" = the Grove BMI088 on the Nucleo rig; "rev A" = the
 |---|---|---|---|---|
 | T0 | D0 bring-up: 480 MHz clocks, 1 MHz timebase, 2 kHz timer loop, `FlightController::step()` timing, UART log | Nucleo only | Bench | Loop jitter < 5 µs over 10 min (D0 exit); CPU load reported |
 | T1 | IMU comms: chip IDs (accel 0x1E, gyro 0x0F), soft reset, configuration read-back, BMI088 built-in self-tests | Grove, then rev A | Bench, still | IDs right, self-tests pass, 0 bus errors in 10⁶ reads |
-| T2 | Sample timing | Grove: timer-polled 1 kHz. Rev A: gyro DRDY → EXTI → loop at 2 kHz | Bench | Grove: no read errors in 10 min. **Rev A: no missed or duplicate samples in 10 min, loop jitter < 5 µs (D1 exit, IMU part)** |
+| T2 | Sample timing: gyro DRDY (INT3) → EXTI7 → read → loop | Grove at 1 kHz, then 2 kHz if I2C keeps up. Rev A at 2 kHz on SPI | Bench | Grove: no missed or duplicate samples and no bus errors in 10 min. **Rev A: the same at 2 kHz, loop jitter < 5 µs (D1 exit, IMU part)** |
 | T3 | Static noise and bias: Allan deviation from a 2 h still log | Grove, then rev A | Bench, on foam, room temperature | Gyro noise near the datasheet's 0.014 °/s/√Hz, accel near 175 µg/√Hz; rev A within 1.5x of the Grove (shows the IMU LDO and layout are clean) |
 | T4 | Warm-up drift: cold start, 30 min; on-chip temperature logged with the gyro bias | Grove, then rev A | Bench | Bias-vs-temperature curve recorded (feeds the gyro calibration's start-up hold) |
 | T5 | Accelerometer calibration: 20+ static poses over all orientations | Grove | **Arm**; gravity direction from FK | Bias, scale and misalignment fitted; residual < 0.01 g. Repeated per rev A board later (each chip has its own bias) |
 | T6 | Gyro scale and cross-axis: constant-rate turns about J1 and J6, both directions | Grove | Arm; truth from the arm's steady-rate segments, or vision (Mode A) | Scale error < 0.5 % after calibration |
 | T7 | Mounting alignment: IMU axes → plate → flange | Grove | Arm, static poses + turns | Rotation estimated with < 0.3° repeatability across two mountings |
 | T8 | Estimator (**D2 exit**): scripted poses and moves | Grove | Arm; FK truth when still, vision during motion | < 1° still, < 2° during moves |
-| T9 | Baro, GPS (fix, PPS capture jitter), compass, i-BUS frames and receiver failsafe setting | Nucleo rig | Bench, GPS by a window | Baro noise < 10 cm RMS; PPS captured every second; i-BUS checksum errors 0 |
+| T9 | Baro, GPS (fix, UBX set-up), compass, i-BUS frames and receiver failsafe setting; PPS capture jitter if PPS is tapped | Nucleo rig | Bench, GPS by a window | Baro noise < 10 cm RMS; i-BUS checksum errors 0; PPS (if fitted) captured every second |
 | T10 | **D1 exit**: all sensors together, 10 min | Rev A | Bench, no ESC connected | No missed gyro samples; all sensors logging |
 
 The estimator (D2) is proven on the Grove at up to 1 kHz. D1 formally closes on rev A, since
@@ -220,7 +240,9 @@ Notes:
 
 ## 6. Open questions for Derek
 
-1. Does the Grove board have the BMI088's CSB/SDO/INT pins on pads? (Look when it arrives.)
-2. Which M10 GPS module exactly (size, compass chip)?
-3. PAROL6 payload: is ~250 g at the wrist OK in the poses T5–T8 need?
-4. Tripod or stand on hand for the bench, or should the plate get printed feet instead?
+1. PAROL6 payload: is ~250 g at the wrist OK in the poses T5–T8 need?
+2. Tripod or stand on hand for the bench, or should the plate get printed feet instead?
+
+Answered: the Grove board has INT1–INT4 pads but no SPI pads (section 1); the GPS is the Holybro
+Micro M10 (u-blox M10 + IST8308; read the chip marking when it arrives, as Holybro's docs say
+IST8310).

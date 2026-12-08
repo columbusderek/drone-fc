@@ -518,6 +518,10 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 9. **Sync board:** the Pico (RP2040) sync board at 3.3 V logic — is the 10-pin J_SYNC set right, or does
    the B0266 HAT sync come in on a separate wire?
 10. **Two-sided assembly** at JLCPCB costs more than one-sided. OK, or try to fit everything on top?
+11. **J_GPS and the Holybro Micro M10** (the GPS now ordered for the rig). It has a JST-GH **6**-pin
+    in the order 5V, RX, TX, SCL, SDA, GND, with no PPS pin, and its UART defaults to 115200 (the
+    driver tries 115200 and 38400 before UBX set-up). Make J_GPS a GH-6 in that order so the module
+    plugs straight in, with PPS on its own pad, or keep the GH-8 above and make an adapter cable?
 
 ---
 
