@@ -430,6 +430,19 @@ Notes:
 11. **Baro** away from the airflow under the props and from lit LEDs (BMP581 is light-sensitive);
     open-cell foam over it in the build.
 12. Silkscreen: every connector's pin 1 and signal names, the board name/rev, and the forward arrow.
+13. **IMU bring-up safeguards (rev A only).** There is no separate IMU test board: the Grove BMI088
+    on the Nucleo proves the driver logic, noise and estimator (IMU_TEST_RIG.md), and the SPI +
+    data-ready path is first tested on rev A. So rev A carries:
+    - **Test pads** (1 mm, bottom side, just outside the IMU keep-out) on SCK, MISO, MOSI, CS_ACC,
+      CS_GYRO, INT3, INT1, 3V3_IMU and GND, for a scope or logic analyser.
+    - **IMU supply links:** a 0 Ω (0402) from the TPS7A2033 output to 3V3_IMU, fitted, and a second
+      0 Ω footprint from 3V3 to 3V3_IMU, not fitted. If the LDO misbehaves, move the link and the
+      IMU runs from the main 3V3. Removing both also unpowers the IMU to rule it out.
+    - **Fallback header:** an unpopulated 2.54 mm 1 x 9 footprint at the board edge with 3V3, GND,
+      SCK, MISO, MOSI, CS_ACC, CS_GYRO, INT3, INT1, in the order of a common breakout. If the
+      on-board IMU or its layout fails, a bought SPI BMI088 breakout plugs in here for the bench,
+      with the on-board IMU unpowered (check on the scope that it doesn't load the bus).
+    - Nothing fitted on the header in flight, so it adds no mass or vibration path.
 
 ### 5.3 Connector placement on the board (top view, arrow = forward)
 
@@ -514,4 +527,7 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 2. Open `hw/fc_rev_a.ioc` in CubeMX once and commit its re-saved version.
 3. KiCad schematic (only then), with ERC; then placement and routing per section 5; DRC with
    JLCPCB's rules; BOM and CPL with the LCSC numbers above.
-4. Meanwhile, D1 and D4 on the Nucleo use exactly this pin map (D4 only with Derek's OK, props off).
+4. Order 5 bare boards and have 2–3 assembled: a spare if one is damaged in bring-up, and a
+   second board to compare IMU noise against (IMU_TEST_RIG.md T3).
+5. Meanwhile, D1 and D4 on the Nucleo use exactly this pin map (D4 only with Derek's OK, props off).
+   The D1 exit (2 kHz SPI with data-ready, no missed samples) closes on rev A.
