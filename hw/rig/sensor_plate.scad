@@ -1,4 +1,4 @@
-// drone-fc sensor test plate v0.1 (D0-D2): one printed plate that carries the NUCLEO-H753ZI,
+// drone-fc sensor test plate v0.2 (D0-D2): one printed plate that carries the NUCLEO-H753ZI,
 // the IMU, baro, GPS + compass mast and the RC receiver, so the whole FC sensor set can sit on
 // the bench or bolt to the PAROL6 wrist as one rigid unit.  Units: mm.
 //
@@ -16,9 +16,10 @@
 // Printed parts, all printed as modelled (flat face down, no supports):
 //   part = "plate" | "imu_carrier" | "gps_mast" | "arm_adapter" | "assembly"
 //
-// >>> MEASURE before printing: every value in the [Boards: MEASURE] section comes from
-//     vendor outlines or is a placeholder (marked TBC); hole positions were NOT published for
-//     the Nucleo-144 or the Grove board.  Measure the boards when they arrive.
+// Board values come from the vendor CAD in C:\Projects\parol6\cad (v0.2): the Nucleo STEP, the
+// Grove BMI088 Eagle board file, the Holybro Micro M10 STEP, the Adafruit BMP58x STEP and the
+// PAROL6 Pneumatic_gripper_holder STEP.  Still TBC: the FS-iA6B case (only a SolidWorks part).
+// Check the real boards with calipers before printing; the fits have only 0.2-0.25 mm play.
 
 part = "assembly";   // [plate, imu_carrier, gps_mast, arm_adapter, assembly]
 
@@ -38,29 +39,51 @@ lock_r    = 28;      // radius of the two M3 lock screws (arm adapter)
 lock_ang  = 64;      // their angles from +x: +lock_ang and -lock_ang
 lock_slot = 12;      // +/- degrees of slot travel (the plate turns when threaded on)
 
-/* [Boards: MEASURE] */
-// NUCLEO-H753ZI (MB1364, Nucleo-144): 133.34 x 70 mm per ST.  Hole positions TBC: measure.
+/* [Boards (from vendor CAD)] */
+// NUCLEO-H753ZI (MB1364): 133.34 x 70 x 1.6 mm.  Mounting holes from ST's STEP model: one in each
+// corner, 2.0 mm in from both edges (model hole 4.0 mm; M3).  The ST-LINK USB end points to +y
+// (plate left), so CN11 runs along the rear edge and CN12 along the front edge (UM2407: CN11 is
+// on the left with the ST-LINK end up).  Parts and morpho pin tails reach 8.4 mm under the board.
 nuc_l = 133.34; nuc_w = 70.0; nuc_t = 1.6;
 nuc_x0 = -78;                 // rear edge of the board on the plate (long side along y)
-nuc_holes = [[4, 4], [4, 129.34], [66, 4], [66, 129.34]];   // TBC: [across, along] from the board's rear/right corner
-nuc_standoff_h = 15;          // clears the morpho pin tails (~3 mm) above the mount boss
+nuc_holes = [[2, 2], [2, 131.34], [68, 2], [68, 131.34]];   // [across, along] from the board's rear/right corner
+nuc_standoff_h = 15;          // clears the 8.4 mm of parts and pin tails under the board
 nuc_hole_d = 2.8;             // M3 self-tap pilot in PETG
-// Grove BMI088 (I2C only, see docs/IMU_TEST_RIG.md): 20 x 40 Grove twin-unit outline TBC.
-imu_w = 20; imu_l = 40; imu_t = 1.6;
-imu_holes = [[10, 5], [10, 35]];   // TBC: [across, along]; Grove holes are 2 mm
+// Grove BMI088 v1.0, from Seeed's Eagle file.  Board frame (Eagle, top view): +x toward the
+// single-tab end where the chip is, connector at -x.  Body 40 x 20 mm plus three round tabs.
+grove_x0 = -20.635; grove_x1 = 19.365; grove_y0 = -10; grove_y1 = 10; imu_t = 1.6;
+grove_holes = [[-10.64, 10.01], [-10.64, -10.01], [19.35, 0]];   // 2.2 mm holes (M2), each in a tab
+grove_tab_r = 1.95;
+grove_chip = [11.684, 0];     // BMI088 centre
+grove_int = [[17.78, 6.35], [17.78, 3.81], [17.78, -3.81], [17.78, -6.35]];   // INT1, INT2, INT3, INT4 pads (back)
 imu_hole_d = 1.7;             // M2 self-tap pilot
-imu_c = [36, 0];              // carrier centre on the plate
-// Adafruit BMP581 (STEMMA QT): 25.4 x 17.8 TBC
-baro_w = 17.8; baro_l = 25.4;
-baro_holes = [[2.5, 2.5], [2.5, 22.9]];   // TBC
+// Mounted chip up, long side along plate y, the silkscreen X arrow forward: the chip's axes are
+// the plate's (+x fwd, +y left, +z up).  Carrier frame = plate axes, origin at the chip:
+function g2c(p) = [-p[1], p[0] - grove_chip[0]];
+imu_c = [36, 0];              // the BMI088 chip on the plate (36 mm ahead of the mount axis)
+carrier_screws = [[0, -10], [0, -26]];   // M3 from under the plate; asymmetric, so it fits one way only
+// Adafruit BMP58x breakout (BMP581 6407 / BMP585 6413 share the board): 25.4 x 17.78, two M2.5 holes
+// on one long edge, 2.54 mm in.
+baro_w = 17.78; baro_l = 25.4;
+baro_holes = [[2.54, 2.54], [2.54, 22.86]];   // [across, along] from the board's rear/right corner
+baro_hole_d = 2.1;            // M2.5 self-tap pilot
 baro_c = [36, -50];
-// FS-iA6B receiver body (case): ~47 x 26 x 15 TBC
+// FS-iA6B receiver body (case): ~47 x 26 x 15 TBC (only a SolidWorks part in cad/; export a STEP)
 rx_l = 47; rx_w = 26.2; rx_h = 15;
 rx_c = [38, 63];
-// GPS + compass mast foot
+// Bus board: stripboard ~20 x 30, 5 strips x 4 pins (3V3, 5V, GND, SCL, SDA), two M3 holes
+// 22 mm apart.  Sits beside CN12's I2C1 pins (PB8/PB9 at CN12-3/5, about y = +31).
+bus_c = [4, 32]; bus_w = 20; bus_l = 30; bus_hole_dy = 11; bus_standoff_h = 5;
+// GPS + compass mast
 mast_c = [50, -76];
 mast_h = 60;          // keeps the compass ~60 mm above the Nucleo and its USB cable
-gps_pad = 38;         // GPS top pad (square); M10 module strapped on
+// Holybro Micro M10 PCBA (STEP): 31 x 25 mm, 8.2 mm over the patch; two 1.5 mm holes beside the
+// GH connector at 1.5 mm from that end, 22 mm apart.  Its antenna arrow points away from the
+// connector, so the connector faces the rear (-x) and the arrow forward.
+gps_l = 31; gps_w = 25; gps_h = 8.2;
+gps_holes = [[-gps_l/2 + 1.5, 11], [-gps_l/2 + 1.5, -11]];   // relative to the module centre
+gps_pad_l = 42; gps_pad_w = 34;    // pad under the module (x, y)
+gps_post_h = 3;                    // clears parts under the GPS board
 
 /* [IMU carrier] */
 carrier_t = 4;        // floor under the board
@@ -90,6 +113,7 @@ module plate() {
             cylinder(d = boss_d, h = plate_t + nut_floor + nut_h);                       // nut boss
             for (h = nuc_holes) translate(concat(nuc_xy(h), 0)) cylinder(d = 7, h = plate_t + nuc_standoff_h);
             translate(concat(mast_c, 0)) cylinder(d = 16, h = plate_t + 6);                // mast socket
+            for (s = [-1, 1]) translate([bus_c[0], bus_c[1] + s * bus_hole_dy, 0]) cylinder(d = 7, h = plate_t + bus_standoff_h);
             // receiver cradle walls
             translate([rx_c[0] - rx_l/2 - 2.2, rx_c[1] - rx_w/2 - 2.2, 0])
                 difference() {
@@ -105,51 +129,74 @@ module plate() {
         // Nucleo standoff pilots
         for (h = nuc_holes) translate(concat(nuc_xy(h), plate_t + 2)) cylinder(d = nuc_hole_d, h = nuc_standoff_h);
         // IMU carrier: 2 x M3 clearance (carrier screws from below into the carrier)
-        for (dy = [-14, 14]) translate([imu_c[0], imu_c[1] + dy, -1]) cylinder(d = 3.4, h = plate_t + 2);
-        for (dy = [-14, 14]) translate([imu_c[0], imu_c[1] + dy, -1]) cylinder(d = 6.2, h = 3.2);   // head counterbore
-        // baro: M2 pilots, on 4 mm bosses cut as pockets would be weak, so screw straight in
-        for (h = baro_holes) translate([baro_c[0] - baro_w/2 + h[0], baro_c[1] - baro_l/2 + h[1], 1]) cylinder(d = imu_hole_d, h = plate_t);
+        for (p = carrier_screws) translate([imu_c[0] + p[0], imu_c[1] + p[1], -1]) cylinder(d = 3.4, h = plate_t + 2);
+        for (p = carrier_screws) translate([imu_c[0] + p[0], imu_c[1] + p[1], -1]) cylinder(d = 6.2, h = 3.2);   // head counterbore
+        // baro: M2.5 pilots, screwed straight into the plate
+        for (h = baro_holes) translate([baro_c[0] - baro_w/2 + h[0], baro_c[1] - baro_l/2 + h[1], 1]) cylinder(d = baro_hole_d, h = plate_t);
+        // bus board: M3 self-tap pilots in its standoffs
+        for (s = [-1, 1]) translate([bus_c[0], bus_c[1] + s * bus_hole_dy, plate_t]) cylinder(d = nuc_hole_d, h = bus_standoff_h + 1);
         // mast socket: M3 from below
         translate(concat(mast_c, -1)) cylinder(d = 3.4, h = 20);
         translate(concat(mast_c, plate_t + 1)) cylinder(d = 10.4, h = 10);     // mast spigot hole
         // cable-tie slots (pairs) along both long edges and beside the sensors
         for (y = [-60, -20, 20, 60]) for (x = [plate_x0 + 6, plate_x1 - 6]) translate([x - 1.5, y - 2.5, -1]) cube([3, 5, plate_t + 2]);
-        for (p = [[20, -50], [20, 30], [55, 20], [20, 85]]) translate([p[0] - 1.5, p[1] - 2.5, -1]) cube([3, 5, plate_t + 2]);
+        for (p = [[20, -50], [17, 30], [55, 20], [20, 85]]) translate([p[0] - 1.5, p[1] - 2.5, -1]) cube([3, 5, plate_t + 2]);
         // forward arrow and label, engraved 0.6 mm in the top face
         translate([plate_x1 - 22, 10, plate_t - 0.6]) linear_extrude(1) polygon([[0, -4], [12, -4], [12, -8], [20, 0], [12, 8], [12, 4], [0, 4]]);
         translate([plate_x1 - 8, 40, plate_t - 0.6]) rotate(-90) linear_extrude(1) text("X FWD", size = 5, halign = "center");
-        translate([-40, plate_y1 - 10, plate_t - 0.6]) linear_extrude(1) text("drone-fc sensor plate v0.1", size = 4, halign = "center");
+        translate([-40, plate_y1 - 10, plate_t - 0.6]) linear_extrude(1) text("drone-fc sensor plate v0.2", size = 4, halign = "center");
+        translate([nuc_x0 + nuc_w/2, nuc_l/2 + 8, plate_t - 0.6]) linear_extrude(1) text("ST-LINK USB end", size = 4, halign = "center");
         // weight relief under the Nucleo (keeps the standoff ring and the mount area solid)
         for (y = [-40, 0, 40]) translate([nuc_x0 + 35, y, -1]) rounded_rect(-18, 18, -14, 14, 5, plate_t + 2);
     }
 }
 
 // ---------------------------------------------------------------- IMU carrier
-// Rigid printed block: the Grove board drops into a 1 mm pocket that sets its yaw against the
-// plate's x axis, held by 2 x M2 screws.  Two M3 screws from under the plate hold the carrier.
+// Rigid printed block, origin at the BMI088 chip.  The Grove board drops chip-up into a 1 mm
+// pocket shaped like its outline and tabs (two tabs at the connector end, one at the chip end),
+// so it only goes in one way, X arrow forward; 3 x M2 through its tabs.  The INT1-INT4 pads on
+// the back sit over a relief with an exit slot to the rear for the INT3/INT1 wires (solder them
+// on before fitting the board).  Two M3 screws from under the plate hold the carrier; their
+// spacing is asymmetric, so the carrier also fits one way only.
+module grove_shape() {   // 2D, carrier frame
+    translate([-grove_y1, grove_x0 - grove_chip[0]]) square([grove_y1 - grove_y0, grove_x1 - grove_x0]);
+    for (h = grove_holes) translate(g2c(h)) circle(r = grove_tab_r);
+}
 module imu_carrier() {
-    cw = imu_w + 8; cl = imu_l + 8;
+    m = 2.6;                                  // wall around the pocket
+    xa = -grove_y1 - grove_tab_r - m; xb = -grove_y0 + grove_tab_r + m;
+    ya = grove_x0 - grove_chip[0] - m;        yb = grove_holes[2][0] - grove_chip[0] + grove_tab_r + m;
+    relief_y = [g2c(grove_int[0])[1] - 3.6, g2c(grove_int[0])[1] + 3.0];
     difference() {
-        translate([-cw/2, -cl/2, 0]) cube([cw, cl, carrier_t + pocket_d]);
-        translate([-imu_w/2 - fit, -imu_l/2 - fit, carrier_t]) cube([imu_w + 2*fit, imu_l + 2*fit, 5]);
-        for (h = imu_holes) translate([-imu_w/2 + h[0], -imu_l/2 + h[1], 1]) cylinder(d = imu_hole_d, h = 10);
-        for (dy = [-14, 14]) translate([0, dy, -1]) cylinder(d = 2.8, h = carrier_t - 0.5);   // M3 self-tap from below
-        // relief under the components on the board's underside
-        translate([-imu_w/2 + 3, -imu_l/2 + 9, carrier_t - 1.5]) cube([imu_w - 6, imu_l - 18, 3]);
+        translate([xa, ya, 0]) cube([xb - xa, yb - ya, carrier_t + pocket_d]);
+        translate([0, 0, carrier_t]) linear_extrude(5) offset(delta = fit) grove_shape();
+        for (h = grove_holes) translate(concat(g2c(h), 1)) cylinder(d = imu_hole_d, h = 10);
+        // relief under the INT pads (keeps a boss round the chip-end tab screw), exit slot to the rear
+        difference() {
+            translate([-9, relief_y[0], carrier_t - 2]) cube([18, relief_y[1] - relief_y[0], 5]);
+            translate(concat(g2c(grove_holes[2]), 0)) cylinder(r = 2.6, h = 20);
+        }
+        translate([xa - 1, relief_y[0] + 0.6, carrier_t - 2]) cube([-xa - 8, relief_y[1] - relief_y[0] - 1.2, 10]);
+        for (p = carrier_screws) translate(concat(p, -1)) cylinder(d = 2.8, h = carrier_t - 0.5);   // M3 self-tap from below
     }
 }
 
 // ---------------------------------------------------------------- GPS mast
+// Pad with four 3 mm posts under the Holybro Micro M10's corners; the two at the connector end
+// have 1.1 mm pilots for M1.4 self-tap screws through the module's 1.5 mm holes.  A strap across
+// the middle is the backup.  Connector end to the rear, with a cable-tie slot behind it.
 module gps_mast() {
     difference() {
         union() {
             cylinder(d = 10, h = 6);                         // spigot into the plate socket
             translate([0, 0, 6]) cylinder(d1 = 16, d2 = 10, h = mast_h - 6);
-            translate([-gps_pad/2, -gps_pad/2, mast_h]) cube([gps_pad, gps_pad, 3]);
+            translate([-gps_pad_l/2, -gps_pad_w/2, mast_h]) cube([gps_pad_l, gps_pad_w, 3]);
+            for (sx = [-1, 1], sy = [-1, 1]) translate([sx * (gps_l/2 - 1.5), sy * 11, mast_h + 3]) cylinder(d = 4, h = gps_post_h);
         }
         translate([0, 0, -1]) cylinder(d = 2.8, h = 14);    // M3 self-tap from under the plate
-        for (s = [-1, 1]) translate([s * (gps_pad/2 - 5) - 1.5, -6, mast_h - 1]) cube([3, 12, 5]);   // strap slots
-        translate([0, 0, mast_h - 1]) cylinder(d = 6, h = 5);  // cable pass
+        for (h = gps_holes) translate([h[0], h[1], mast_h + 1]) cylinder(d = 1.1, h = gps_post_h + 3);
+        for (s = [-1, 1]) translate([-3, s * (gps_pad_w/2 - 2.5) - 1.5, mast_h - 1]) cube([12, 3, 5]);   // strap slots
+        translate([-gps_pad_l/2 + 1.5, -4, mast_h - 1]) cube([3, 8, 5]);                               // cable-tie slot
     }
 }
 
@@ -191,13 +238,15 @@ module assembly() {
     ghost("#2f7d32") translate([nuc_x0, -nuc_l/2, plate_t + nuc_standoff_h]) cube([nuc_w, nuc_l, nuc_t]);
     ghost("#444") translate([nuc_x0 + 3, -nuc_l/2, plate_t + nuc_standoff_h - 3]) cube([nuc_w - 6, nuc_l, 3]);  // morpho tails (indicative)
     // IMU carrier + board
-    translate(concat(imu_c, plate_t)) { color("#d9622b") imu_carrier(); ghost("#1565c0") translate([-imu_w/2, -imu_l/2, carrier_t]) cube([imu_w, imu_l, imu_t]); }
+    translate(concat(imu_c, plate_t)) { color("#d9622b") imu_carrier(); ghost("#1565c0") translate([0, 0, carrier_t]) linear_extrude(imu_t) grove_shape(); }
+    // bus board
+    ghost("#827717") translate([bus_c[0] - bus_w/2, bus_c[1] - bus_l/2, plate_t + bus_standoff_h]) cube([bus_w, bus_l, 1.6]);
     // baro board
     ghost("#7b1fa2") translate([baro_c[0] - baro_w/2, baro_c[1] - baro_l/2, plate_t]) cube([baro_w, baro_l, 1.6]);
     // receiver
     ghost("#ad1457") translate([rx_c[0] - rx_l/2, rx_c[1] - rx_w/2, plate_t]) cube([rx_l, rx_w, rx_h]);
     // mast + GPS
-    translate(concat(mast_c, plate_t + 1)) { color("#d9622b") gps_mast(); ghost("#455a64") translate([-14, -14, mast_h + 3]) cube([28, 28, 8]); }
+    translate(concat(mast_c, plate_t + 1)) { color("#d9622b") gps_mast(); ghost("#455a64") translate([-gps_l/2, -gps_w/2, mast_h + 3 + gps_post_h]) cube([gps_l, gps_w, gps_h]); }
     // arm adapter under the plate (z flipped so its disc meets the plate's bottom face)
     color("#90a4ae", 0.8) translate([0, 0, block_bottom - cap_floor]) rotate([180, 0, 0]) arm_adapter();
 }
@@ -208,4 +257,4 @@ else if (part == "gps_mast") gps_mast();
 else if (part == "arm_adapter") rotate([180, 0, 0]) arm_adapter();   // disc face down on the bed
 else assembly();
 
-echo(str("Plate ", plate_x1 - plate_x0, " x ", plate_y1 - plate_y0, " mm; IMU carrier centre ", imu_c, "; mount at origin"));
+echo(str("Plate ", plate_x1 - plate_x0, " x ", plate_y1 - plate_y0, " mm; IMU chip at ", imu_c, "; mount at origin"));

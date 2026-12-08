@@ -61,7 +61,12 @@ CAD: [`hw/rig/sensor_plate.scad`](../hw/rig/sensor_plate.scad) (OpenSCAD, parame
 style as the marker-cube mount and the stereo head). Previews:
 [`sensor_plate_assembly.png`](../hw/rig/sensor_plate_assembly.png),
 [`sensor_plate_top.png`](../hw/rig/sensor_plate_top.png),
+[`imu_carrier.png`](../hw/rig/imu_carrier.png),
 [`arm_adapter.png`](../hw/rig/arm_adapter.png).
+
+Board dimensions come from the vendor CAD in `C:\Projects\parol6\cad` (v0.2): the Nucleo STEP,
+the Grove BMI088 Eagle board file, the Holybro Micro M10 STEP, the Adafruit BMP58x STEP and the
+PAROL6 Pneumatic_gripper_holder STEP.
 
 Make the STLs (they go to `build/rig/`, not into git):
 
@@ -74,16 +79,19 @@ foreach ($p in "plate","imu_carrier","gps_mast","arm_adapter") { & "C:\Program F
 | Item | Where | How it's held |
 |---|---|---|
 | Plate | 152 x 194 x 5 mm | Origin = 1/4"-20 mount point |
-| NUCLEO-H753ZI | Rear half, long side across the plate | 4 x 15 mm standoffs (clear the morpho pin tails), M3 self-tapping |
-| IMU (Grove BMI088) | Front, centre line, 36 mm ahead of the mount | Separate printed carrier: the board drops into a 1 mm pocket that sets its yaw to the plate edges; 2 x M2; carrier held by 2 x M3 from below |
-| BMP581 | Front right | 2 x M2 on the plate; open-cell foam over it |
+| NUCLEO-H753ZI | Rear half, long side across the plate, ST-LINK USB end to the left (engraved) | 4 x 15 mm standoffs at its corner holes (2 mm in from each edge; parts and pin tails reach 8.4 mm under the board), M3 self-tapping. CN11 runs along the rear edge, CN12 along the front |
+| IMU (Grove BMI088) | Front, centre line: the **chip** is 36 mm ahead of the mount axis | Separate printed carrier with its origin at the chip. The board drops chip-up into a 1 mm pocket shaped like its outline and three tabs, so it only fits one way (X arrow forward); 3 x M2 through the tabs. A relief under the INT pads with an exit slot to the rear takes the INT3/INT1 wires. Carrier held by 2 x M3 from below, spaced so it fits one way only |
+| BMP58x (Adafruit) | Front right | 2 x M2.5 on the plate; open-cell foam over it |
+| Bus board | Between the Nucleo's front edge and the receiver, beside CN12's I2C pins | 2 x M3 on 5 mm standoffs |
 | FS-iA6B receiver | Front left | Printed cradle + cable tie |
-| GPS (Holybro Micro M10 + compass) | Front right corner, on a 60 mm mast | Mast spigot + M3 from below; GPS strapped to a 38 mm pad. Keeps the compass ~60 mm from the Nucleo and its USB cable |
+| GPS (Holybro Micro M10 + compass) | Front right corner, on a 60 mm mast | Mast spigot + M3 from below. The module sits on four 3 mm posts on a 42 x 34 mm pad, antenna arrow forward, connector to the rear; 2 x M1.4 self-tapping through its holes, a strap as backup, and a cable-tie slot behind the connector. Keeps the compass ~60 mm from the Nucleo and its USB cable |
 | Cable-tie slots | Along both long edges and beside the sensors | Strain relief for every jumper bundle |
 | Engraved arrow "X FWD" | Front edge | Defines the plate's +x = drone body +x |
 
 Axes: plate +x forward, +y left, +z up. Body FRD is x_body = +x, y_body = −y, z_body = −z.
 D2 calibrates the exact IMU-to-plate rotation anyway; the pocket only makes it start close (< 1°).
+The chip sits 36 mm ahead of the mount axis and ~11 mm above the plate's bottom face; that is the
+lever arm the arm tests start from.
 
 ### 2.2 Mounting
 
@@ -115,7 +123,10 @@ D2 calibrates the exact IMU-to-plate rotation anyway; the pocket only makes it s
 | 2 | M3 x 10 + 2 M3 heat-set inserts | Rotation lock |
 | 4 | M3 x 20 self-tapping (or M3 + inserts) | Nucleo standoffs |
 | 3 | M3 x 6 | IMU carrier (2), mast (1) |
-| 4 | M2 x 6 self-tapping | IMU and baro boards |
+| 2 | M3 x 8 self-tapping | Bus board |
+| 3 | M2 x 6 self-tapping | Grove board in its carrier |
+| 2 | M2.5 x 6 self-tapping | Baro board |
+| 2 | M1.4 x 4 self-tapping | GPS module |
 | 1 | Stripboard ~25 x 30 mm + 20 male header pins | Bus board (3V3, 5V, GND, SCL, SDA) |
 | ~25 | Female-female Dupont jumpers, 10–15 cm | Nucleo and bus-board wiring |
 | 1 | Grove 4-pin to female Dupont cable | Grove BMI088 |
@@ -123,18 +134,33 @@ D2 calibrates the exact IMU-to-plate rotation anyway; the pocket only makes it s
 | — | 30 AWG wire | Grove INT3/INT1 pads (and the GPS PPS tap, optional) |
 | — | Cable ties 3 mm, rubber feet, open-cell foam | |
 
-### 2.5 Measure before printing (values marked TBC in the .scad)
+### 2.5 Dimensions: from the vendor CAD, check before printing
 
-1. Nucleo-144: outline 133.34 x 70 mm (ST), **hole positions** (not published in what I found).
-2. Grove BMI088 v1.0: outline (Grove twin unit, ~20 x 40 mm) and its three mounting tabs (two at the
-   connector-end corners, one mid-way along the far end), which stick out past the 20 mm width;
-   the chip's position (near the far end); the INT pads on the back need a wire slot in the carrier.
-   Axes on the silkscreen: mounted chip up with the long side across the plate and the X arrow
-   forward, the chip's X/Y/Z equal the plate's +x forward / +y left / +z up.
-3. Adafruit BMP581 (product 6407): outline and holes. SPI is broken out (Adafruit guide).
-4. FS-iA6B case size; Holybro Micro M10 (32 x 26 x 9 mm without case, 14 g): its holes, and
-   whether the 38 mm mast pad fits.
-5. The printed PAROL6 gripper holder block (as for the marker cube).
+Taken from the models (v0.2):
+
+1. **Nucleo:** 133.34 x 70 x 1.6 mm, corner holes 2.0 mm in from each edge.
+2. **Grove BMI088 v1.0** (Eagle file):
+   - body 40 x 20 mm;
+   - three 2.2 mm holes in round tabs (r 1.9): two on the long edges 10.0 mm from the connector
+     end, one in the middle of the far end;
+   - chip centre 7.7 mm from the body's far end;
+   - INT1–INT4 pads on the back, 1.6 mm from the far end, at ±3.8 and ±6.35 mm from the centre
+     line.
+   - Axes: mounted chip up, long side across the plate and the silkscreen X arrow forward, the
+     chip's X/Y/Z equal the plate's +x / +y / +z.
+3. **Adafruit BMP58x:** 25.4 x 17.78 mm, two 2.5 mm holes on one long edge, 2.54 mm in.
+4. **Holybro Micro M10:** board 31 x 25 mm, 8.2 mm over the patch; two 1.5 mm holes 1.5 mm from
+   the connector end, 22 mm apart.
+5. **Gripper holder:** the STEP gives the same block (44.36 x 34.6 mm) and lower hole positions as
+   the values already in the .scad, within 0.1 mm. It also has a second, upper hole in each
+   direction, which the clamp doesn't use.
+
+Still to do:
+
+- **FS-iA6B case:** only a SolidWorks part, which FreeCAD can't open. Export it as STEP, or
+  measure it.
+- **With calipers on the real parts:** the Nucleo hole diameter, and the printed gripper holder.
+  The pockets have only 0.2–0.25 mm of play.
 
 ### 2.6 Mass and the arm
 
