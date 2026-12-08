@@ -109,7 +109,10 @@ lever arm the arm tests start from.
 ### 2.3 Printing
 
 - PETG, 4 perimeters, 40 % gyroid infill, 0.2 mm layers.
-- Every part prints as modelled, flat face down, no supports (the arm adapter prints disc-down).
+- Every part prints as modelled, flat face down: the plate, the IMU carrier and the arm adapter
+  (disc down) need no supports.
+- The GPS mast prints spigot down, so its 42 x 34 mm pad overhangs the top of the cone: use tree
+  supports, touching the build plate only, under the pad.
 - The plate fits the Creality K2 Plus bed with room to spare.
 - Ream the M3 clearance holes to 3.2 mm.
 
