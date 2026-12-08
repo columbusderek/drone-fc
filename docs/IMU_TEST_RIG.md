@@ -65,8 +65,8 @@ style as the marker-cube mount and the stereo head). Previews:
 [`arm_adapter.png`](../hw/rig/arm_adapter.png).
 
 Board dimensions come from the vendor CAD in `C:\Projects\parol6\cad` (v0.2): the Nucleo STEP,
-the Grove BMI088 Eagle board file, the Holybro Micro M10 STEP, the Adafruit BMP58x STEP and the
-PAROL6 Pneumatic_gripper_holder STEP.
+the Grove BMI088 Eagle board file, the Holybro Micro M10 STEP, the Adafruit BMP58x STEP, the
+FS-iA6B STEP and the PAROL6 Pneumatic_gripper_holder STEP.
 
 Make the STLs (they go to `build/rig/`, not into git):
 
@@ -83,7 +83,7 @@ foreach ($p in "plate","imu_carrier","gps_mast","arm_adapter") { & "C:\Program F
 | IMU (Grove BMI088) | Front, centre line: the **chip** is 36 mm ahead of the mount axis | Separate printed carrier with its origin at the chip. The board drops chip-up into a 1 mm pocket shaped like its outline and three tabs, so it only fits one way (X arrow forward); 3 x M2 through the tabs. A relief under the INT pads with an exit slot to the rear takes the INT3/INT1 wires. Carrier held by 2 x M3 from below, spaced so it fits one way only |
 | BMP58x (Adafruit) | Front right | 2 x M2.5 on the plate; open-cell foam over it |
 | Bus board | Between the Nucleo's front edge and the receiver, beside CN12's I2C pins | 2 x M3 on 5 mm standoffs |
-| FS-iA6B receiver | Front left | Printed cradle + cable tie |
+| FS-iA6B receiver | Front left, pin-header end to the rear, antennas forward | Printed cradle (side walls only; both ends open for the plugs and the antennas) + a cable tie through two slots |
 | GPS (Holybro Micro M10 + compass) | Front right corner, on a 60 mm mast | Mast spigot + M3 from below. The module sits on four 3 mm posts on a 42 x 34 mm pad, antenna arrow forward, connector to the rear; 2 x M1.4 self-tapping through its holes, a strap as backup, and a cable-tie slot behind the connector. Keeps the compass ~60 mm from the Nucleo and its USB cable |
 | Cable-tie slots | Along both long edges and beside the sensors | Strain relief for every jumper bundle |
 | Engraved arrow "X FWD" | Front edge | Defines the plate's +x = drone body +x |
@@ -148,17 +148,18 @@ Taken from the models (v0.2):
      line.
    - Axes: mounted chip up, long side across the plate and the silkscreen X arrow forward, the
      chip's X/Y/Z equal the plate's +x / +y / +z.
-3. **Adafruit BMP58x:** 25.4 x 17.78 mm, two 2.5 mm holes on one long edge, 2.54 mm in.
-4. **Holybro Micro M10:** board 31 x 25 mm, 8.2 mm over the patch; two 1.5 mm holes 1.5 mm from
+3. **Adafruit BMP58x:** 25.4 x 17.78 mm, two 2.5 mm holes on one long edge, 2.54 mm in. (The
+   BMP581 is what's ordered; the model is the BMP585, which uses the same board.)
+4. **FS-iA6B:** case 47.1 x 26.2 x 15.0 mm. The pin header sits in a well open at one end; the
+   antennas leave the corners of the other end.
+5. **Holybro Micro M10:** board 31 x 25 mm, 8.2 mm over the patch; two 1.5 mm holes 1.5 mm from
    the connector end, 22 mm apart.
-5. **Gripper holder:** the STEP gives the same block (44.36 x 34.6 mm) and lower hole positions as
+6. **Gripper holder:** the STEP gives the same block (44.36 x 34.6 mm) and lower hole positions as
    the values already in the .scad, within 0.1 mm. It also has a second, upper hole in each
    direction, which the clamp doesn't use.
 
 Still to do:
 
-- **FS-iA6B case:** only a SolidWorks part, which FreeCAD can't open. Export it as STEP, or
-  measure it.
 - **With calipers on the real parts:** the Nucleo hole diameter, and the printed gripper holder.
   The pockets have only 0.2–0.25 mm of play.
 

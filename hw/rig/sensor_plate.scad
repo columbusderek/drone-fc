@@ -17,8 +17,8 @@
 //   part = "plate" | "imu_carrier" | "gps_mast" | "arm_adapter" | "assembly"
 //
 // Board values come from the vendor CAD in C:\Projects\parol6\cad (v0.2): the Nucleo STEP, the
-// Grove BMI088 Eagle board file, the Holybro Micro M10 STEP, the Adafruit BMP58x STEP and the
-// PAROL6 Pneumatic_gripper_holder STEP.  Still TBC: the FS-iA6B case (only a SolidWorks part).
+// Grove BMI088 Eagle board file, the Holybro Micro M10 STEP, the Adafruit BMP58x STEP, the FS-iA6B
+// STEP and the PAROL6 Pneumatic_gripper_holder STEP.
 // Check the real boards with calipers before printing; the fits have only 0.2-0.25 mm play.
 
 part = "assembly";   // [plate, imu_carrier, gps_mast, arm_adapter, assembly]
@@ -62,14 +62,17 @@ imu_hole_d = 1.7;             // M2 self-tap pilot
 function g2c(p) = [-p[1], p[0] - grove_chip[0]];
 imu_c = [36, 0];              // the BMI088 chip on the plate (36 mm ahead of the mount axis)
 carrier_screws = [[0, -10], [0, -26]];   // M3 from under the plate; asymmetric, so it fits one way only
-// Adafruit BMP58x breakout (BMP581 6407 / BMP585 6413 share the board): 25.4 x 17.78, two M2.5 holes
+// Adafruit BMP58x breakout (BMP581 6407, ordered; the model in cad/ is the BMP585 6413, same board): 25.4 x 17.78, two M2.5 holes
 // on one long edge, 2.54 mm in.
 baro_w = 17.78; baro_l = 25.4;
 baro_holes = [[2.54, 2.54], [2.54, 22.86]];   // [across, along] from the board's rear/right corner
 baro_hole_d = 2.1;            // M2.5 self-tap pilot
 baro_c = [36, -50];
-// FS-iA6B receiver body (case): ~47 x 26 x 15 TBC (only a SolidWorks part in cad/; export a STEP)
-rx_l = 47; rx_w = 26.2; rx_h = 15;
+// FS-iA6B receiver (cad/flysky ia6b.stp): case 47.1 x 26.2 x 15.0.  The servo/i-BUS pins sit in
+// a well open at one end face (plugs push in lengthways, over the full 15 mm height); the two
+// antennas leave the corners of the other end.  The cradle has side walls only, both ends open:
+// header end to the rear (wires to CN12-19), antennas forward.  Held by a cable tie.
+rx_l = 47.1; rx_w = 26.2; rx_h = 15;
 rx_c = [38, 63];
 // Bus board: stripboard ~20 x 30, 5 strips x 4 pins (3V3, 5V, GND, SCL, SDA), two M3 holes
 // 22 mm apart.  Sits beside CN12's I2C1 pins (PB8/PB9 at CN12-3/5, about y = +31).
@@ -114,12 +117,9 @@ module plate() {
             for (h = nuc_holes) translate(concat(nuc_xy(h), 0)) cylinder(d = 7, h = plate_t + nuc_standoff_h);
             translate(concat(mast_c, 0)) cylinder(d = 16, h = plate_t + 6);                // mast socket
             for (s = [-1, 1]) translate([bus_c[0], bus_c[1] + s * bus_hole_dy, 0]) cylinder(d = 7, h = plate_t + bus_standoff_h);
-            // receiver cradle walls
-            translate([rx_c[0] - rx_l/2 - 2.2, rx_c[1] - rx_w/2 - 2.2, 0])
-                difference() {
-                    cube([rx_l + 4.4, rx_w + 4.4, plate_t + 6]);
-                    translate([2.2 - fit, 2.2 - fit, plate_t]) cube([rx_l + 2*fit, rx_w + 2*fit, 10]);
-                }
+            // receiver cradle: side walls only, ends open for the pin header and the antennas
+            for (s = [-1, 1]) translate([rx_c[0] - rx_l/2 + 4, rx_c[1] + s * (rx_w/2 + fit + 1.1) - 1.1, 0])
+                cube([rx_l - 8, 2.2, plate_t + 6]);
         }
         // 1/4"-20: bolt hole through, nut pocket from the top
         translate([0, 0, -1]) cylinder(d = bolt_d, h = 50);
@@ -138,6 +138,8 @@ module plate() {
         // mast socket: M3 from below
         translate(concat(mast_c, -1)) cylinder(d = 3.4, h = 20);
         translate(concat(mast_c, plate_t + 1)) cylinder(d = 10.4, h = 10);     // mast spigot hole
+        // receiver tie: a slot each side, just outside the cradle walls
+        for (s = [-1, 1]) translate([rx_c[0] - 2.5, rx_c[1] + s * (rx_w/2 + 4.5) - 1.5, -1]) cube([5, 3, plate_t + 2]);
         // cable-tie slots (pairs) along both long edges and beside the sensors
         for (y = [-60, -20, 20, 60]) for (x = [plate_x0 + 6, plate_x1 - 6]) translate([x - 1.5, y - 2.5, -1]) cube([3, 5, plate_t + 2]);
         for (p = [[20, -50], [17, 30], [55, 20], [20, 85]]) translate([p[0] - 1.5, p[1] - 2.5, -1]) cube([3, 5, plate_t + 2]);
