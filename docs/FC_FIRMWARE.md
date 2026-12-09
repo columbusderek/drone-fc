@@ -105,7 +105,7 @@ bench that this disarms. The 250 ms frame timeout covers a dead receiver or cabl
 
 ## Measured so far (PC, 2026-12-06)
 
-- Unit tests: 62 cases in 10 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry).
+- Unit tests: 69 cases in 11 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry).
 - `FlightController::step()` on the PC: 0.34 µs mean, p99 0.7 µs (`fc_sim --bench 120`). On the
   H7 expect something like 10–40× that; measure with the DWT cycle counter in D0.
 - Cortex-M7 link check: 14.6 kB text, 1.9 kB data, no heap, no exception runtime.
@@ -124,7 +124,7 @@ hover-and-gentle flying.
 
 | Stage | Content | Exit | Status |
 |---|---|---|---|
-| D0 Toolchain | NUCLEO-H753ZI project (CMake, arm-none-eabi GCC, ST HAL/LL), fixed-rate scheduler, logging, STLINK-V3 debugging; same core builds for the PC; track CPU load | 2 kHz loop, jitter < 5 µs, logged | **Partly done:** CMake + toolchain file, core cross-compiles and links for Cortex-M7 hard-float, scheduler, log format, PC CPU time measured. Waiting for the Nucleo: board support, startup/linker script, DWT timing, jitter log |
+| D0 Toolchain | NUCLEO-H753ZI project (CMake, arm-none-eabi GCC, ST HAL/LL), fixed-rate scheduler, logging, STLINK-V3 debugging; same core builds for the PC; track CPU load | 2 kHz loop, jitter < 5 µs, logged | **Code done, waiting for the Nucleo:** `fc_d0` (hal/stm32h7/board, CMSIS registers, no ST HAL): startup + linker script, 480 MHz clock tree, TIM5 1 MHz time base, 2 kHz TIM6 loop running the real `FlightController::step()`, DWT jitter/step-time/load stats (`fc::LoopStats`), USART3 log once a second. To do on the board: flash, run 10 min, record the numbers |
 | D1 Sensors on the bench | BMI088 2 kHz SPI, BMP581, M10 GPS + compass, i-BUS | 10-min log, no missed gyro samples | HAL interfaces defined; RC decode and gyro-health checks in core. Drivers to do. Test rig and test plan: [IMU_TEST_RIG.md](IMU_TEST_RIG.md) (the Grove BMI088 is I2C-only: driver logic, noise and D2 run on it; the 2 kHz SPI + data-ready exit closes on the rev A flight board). Also: accelerometer calibration, receiver failsafe setting |
 | D2 Estimator on the arm | estimator vs PAROL6 poses | < 1° still, < 2° moving | Estimator done and unit-tested on synthetic data (0.03° static, 0.5° max in a ±30° manoeuvre). Arm test to do |
 | D3 Simulation (SITL) | core flying a quad model; rate and angle loops tuned | stable hover, clean steps, every failsafe triggered | **Groundwork done:** model, 6 scenarios, gains tuned, RC loss / motor failure / disarm switch triggered. To do: low-battery, gyro-fault and overrun failsafes in sim (unit-tested only), wind/gusts, motor-model check against real thrust data |

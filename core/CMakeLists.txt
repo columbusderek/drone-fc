@@ -8,6 +8,7 @@ add_library(fc_core STATIC
   src/pid.cpp
   src/rc.cpp
   src/scheduler.cpp
+  src/loop_stats.cpp
 )
 target_include_directories(fc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(fc_core PRIVATE fc_warnings)
