@@ -103,6 +103,24 @@ holding the last values, unless the transmitter's failsafe is set. Set the radio
 arm channel goes to the disarm position (and throttle to low) on signal loss, and check on the
 bench that this disarms. The 250 ms frame timeout covers a dead receiver or cable.
 
+## Measured on the NUCLEO-H753ZI (D0, 2026-12-09)
+
+`fc_d0`: 480 MHz from HSE 8 MHz (ST-LINK MCO), VOS0, silicon rev V (REV_ID 0x2003). 2 kHz TIM6
+interrupt running `FlightController::step()` disarmed on still, level synthetic IMU data, timed with
+the DWT cycle counter from interrupt entry. 630 one-second windows (10.5 min):
+
+| Measure | Result | D0 limit |
+|---|---|---|
+| Period | 499.981 – 500.018 µs | — |
+| Jitter (worst, interrupt entry) | 0.018 µs (0.193 µs in the first second, caches cold) | < 5 µs |
+| Windows with jitter > 5 µs / missed ticks | 0 / 0 | 0 / 0 |
+| Loop step time | 1.71 µs mean, 3.46 µs worst | — |
+| CPU load at 2 kHz | 0.3 % | — |
+
+The step is ~5× the PC time, better than the 10–40× guessed. Not yet included: the gyro SPI read
+and its DMA (D1), and the armed path (rate PIDs, mixer, DShot); the disarmed step still runs the
+estimator and the failsafe checks.
+
 ## Measured so far (PC, 2026-12-06)
 
 - Unit tests: 69 cases in 11 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry).
@@ -124,7 +142,7 @@ hover-and-gentle flying.
 
 | Stage | Content | Exit | Status |
 |---|---|---|---|
-| D0 Toolchain | NUCLEO-H753ZI project (CMake, arm-none-eabi GCC, ST HAL/LL), fixed-rate scheduler, logging, STLINK-V3 debugging; same core builds for the PC; track CPU load | 2 kHz loop, jitter < 5 µs, logged | **Code done, waiting for the Nucleo:** `fc_d0` (hal/stm32h7/board, CMSIS registers, no ST HAL): startup + linker script, 480 MHz clock tree, TIM5 1 MHz time base, 2 kHz TIM6 loop running the real `FlightController::step()`, DWT jitter/step-time/load stats (`fc::LoopStats`), USART3 log once a second. To do on the board: flash, run 10 min, record the numbers |
+| D0 Toolchain | NUCLEO-H753ZI project (CMake, arm-none-eabi GCC, ST HAL/LL), fixed-rate scheduler, logging, STLINK-V3 debugging; same core builds for the PC; track CPU load | 2 kHz loop, jitter < 5 µs, logged | **Done 2026-12-09** on the NUCLEO-H753ZI: `fc_d0` (hal/stm32h7/board, CMSIS registers, no ST HAL), 10-minute run, worst jitter 0.018 µs, no missed ticks (numbers below). Interrupt-driven logging and an SWD debug session still to try when needed |
 | D1 Sensors on the bench | BMI088 2 kHz SPI, BMP581, M10 GPS + compass, i-BUS | 10-min log, no missed gyro samples | HAL interfaces defined; RC decode and gyro-health checks in core. Drivers to do. Test rig and test plan: [IMU_TEST_RIG.md](IMU_TEST_RIG.md) (the Grove BMI088 is I2C-only: driver logic, noise and D2 run on it; the 2 kHz SPI + data-ready exit closes on the rev A flight board). Also: accelerometer calibration, receiver failsafe setting |
 | D2 Estimator on the arm | estimator vs PAROL6 poses | < 1° still, < 2° moving | Estimator done and unit-tested on synthetic data (0.03° static, 0.5° max in a ±30° manoeuvre). Arm test to do |
 | D3 Simulation (SITL) | core flying a quad model; rate and angle loops tuned | stable hover, clean steps, every failsafe triggered | **Groundwork done:** model, 6 scenarios, gains tuned, RC loss / motor failure / disarm switch triggered. To do: low-battery, gyro-fault and overrun failsafes in sim (unit-tested only), wind/gusts, motor-model check against real thrust data |

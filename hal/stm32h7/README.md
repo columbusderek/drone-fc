@@ -25,6 +25,10 @@ On the Nucleo:
 4. D0 passes with a 10-minute run where `jit` stays under 5 µs and `ovr` stays 0. Record the
    step time: it is the first real number for the flight code on the H7.
 
+First run (2026-12-09): passed, worst jitter 0.018 µs over 10.5 min, step 1.71 µs mean; see
+`docs/FC_FIRMWARE.md`. Flashing by copying the .bin works; the drive stays empty afterwards (no
+FAIL.TXT means success).
+
 Jitter is measured at interrupt entry, so it includes interrupt latency; it does not yet include
 the SPI read the real loop will add in D1.
 

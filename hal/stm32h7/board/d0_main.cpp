@@ -82,9 +82,9 @@ void log_boot() {
     t.str(g_clk.vos0 ? ", VOS0" : ", VOS1");
     t.str(", silicon rev ");
     t.str(g_clk.rev_id >= 0x2003u ? "V" : (g_clk.rev_id == 0x1003u ? "Y" : "?"));
-    t.str(" (0x").u32(g_clk.rev_id).str(" dec)\n");
+    t.str(" (REV_ID 0x").hex(g_clk.rev_id, 4).str(")\n");
     board::log_write(t.c_str());
-    t.clear().str("reset cause RSR=").u32(RCC->RSR >> 16).str(" (bits 16..31)\n");
+    t.clear().str("reset flags RCC_RSR=0x").hex(RCC->RSR).ch('\n');
     board::log_write(t.c_str());
     t.clear().str("loop ").u32(kLoopHz).str(" Hz from TIM6, jitter limit ");
     t.fixed(static_cast<int32_t>(kJitterLimitNs), 3).str("us, motors: none\n");

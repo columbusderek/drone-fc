@@ -109,6 +109,8 @@ TEST(loop_stats, text_formatting) {
     t.clear().fixed(1234, 3).ch(' ').fixed(5, 3).ch(' ').fixed(-1500, 3).ch(' ').fixed(42, 0);
     CHECK(std::strcmp(t.c_str(), "1.234 0.005 -1.500 42") == 0);
     CHECK(!t.truncated());
+    t.clear().hex(0x2003u, 4).ch(' ').hex(0xDEADBEEFu).ch(' ').hex(0xAu, 2);
+    CHECK(std::strcmp(t.c_str(), "2003 DEADBEEF 0A") == 0);
     Text<6> small;
     small.str("123456789");
     CHECK(std::strcmp(small.c_str(), "12345") == 0);

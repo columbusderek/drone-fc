@@ -43,6 +43,14 @@ public:
         while (n) ch(d[--n]);
         return *this;
     }
+    // Upper-case hex with exactly `digits` digits (no prefix): hex(0x2003, 4) = "2003".
+    Text& hex(uint32_t v, int digits = 8) {
+        for (int i = digits - 1; i >= 0; --i) {
+            const uint32_t nib = (v >> (4 * i)) & 0xFu;
+            ch(static_cast<char>(nib < 10u ? '0' + nib : 'A' + nib - 10u));
+        }
+        return *this;
+    }
     Text& i32(int32_t v) {
         if (v < 0) {
             ch('-');
