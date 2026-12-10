@@ -4,6 +4,7 @@
 #                  an _sbrk, so heap use in the flight path fails the link. Never flashed.
 #   fc_d0:         D0 bring-up for the NUCLEO-H753ZI (board/d0_main.cpp): 480 MHz clocks,
 #                  2 kHz TIM6 loop with DWT timing, USART3 log. Builds fc_d0.bin to flash.
+#   fc_d1:         D1 sensor bench: BMI088 on I2C1 with data-ready on PE7, i-BUS on USART6.
 
 set(CMSIS_INCLUDES
   ${PROJECT_SOURCE_DIR}/third_party/cmsis_core/Include
@@ -21,28 +22,33 @@ target_link_options(fc_link_check PRIVATE
 )
 set_target_properties(fc_link_check PROPERTIES SUFFIX ".elf")
 
-add_executable(fc_d0
-  board/startup_h7.c
-  board/sysclk_h7.cpp
-  board/periph_h7.cpp
-  board/d0_main.cpp
-)
-target_include_directories(fc_d0 SYSTEM PRIVATE ${CMSIS_INCLUDES})
-target_include_directories(fc_d0 PRIVATE board)
-target_compile_definitions(fc_d0 PRIVATE STM32H743xx)
-target_link_libraries(fc_d0 PRIVATE fc_hal fc_core fc_warnings)
-target_compile_options(fc_d0 PRIVATE -ffunction-sections -fdata-sections -g)
-target_link_options(fc_d0 PRIVATE
-  -nostartfiles
-  -T${CMAKE_CURRENT_SOURCE_DIR}/board/stm32h743.ld
-  -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/fc_d0.map
-  -Wl,--print-memory-usage
-  -Wl,--no-warn-rwx-segments
-)
-set_target_properties(fc_d0 PROPERTIES SUFFIX ".elf")
+# Board images: startup + clocks + small peripherals, plus one main per stage.
+function(fc_board_image name)
+  add_executable(${name}
+    board/startup_h7.c
+    board/sysclk_h7.cpp
+    board/periph_h7.cpp
+    ${ARGN}
+  )
+  target_include_directories(${name} SYSTEM PRIVATE ${CMSIS_INCLUDES})
+  target_include_directories(${name} PRIVATE board)
+  target_compile_definitions(${name} PRIVATE STM32H743xx)
+  target_link_libraries(${name} PRIVATE fc_drivers fc_hal fc_core fc_warnings)
+  target_compile_options(${name} PRIVATE -ffunction-sections -fdata-sections -g)
+  target_link_options(${name} PRIVATE
+    -nostartfiles
+    -T${CMAKE_CURRENT_SOURCE_DIR}/board/stm32h743.ld
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${name}.map
+    -Wl,--print-memory-usage
+    -Wl,--no-warn-rwx-segments
+  )
+  set_target_properties(${name} PROPERTIES SUFFIX ".elf")
+  add_custom_command(TARGET ${name} POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${name}> ${CMAKE_CURRENT_BINARY_DIR}/${name}.bin
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${name}> ${CMAKE_CURRENT_BINARY_DIR}/${name}.hex
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${name}>
+    COMMENT "${name}.bin / ${name}.hex")
+endfunction()
 
-add_custom_command(TARGET fc_d0 POST_BUILD
-  COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:fc_d0> ${CMAKE_CURRENT_BINARY_DIR}/fc_d0.bin
-  COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:fc_d0> ${CMAKE_CURRENT_BINARY_DIR}/fc_d0.hex
-  COMMAND ${CMAKE_SIZE} $<TARGET_FILE:fc_d0>
-  COMMENT "fc_d0.bin / fc_d0.hex")
+fc_board_image(fc_d0 board/d0_main.cpp)
+fc_board_image(fc_d1 board/i2c_h7.cpp board/d1_main.cpp)

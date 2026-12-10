@@ -62,6 +62,9 @@ WEAK_IRQ(SysTick_Handler);
 WEAK_IRQ(TIM6_DAC_IRQHandler);
 WEAK_IRQ(EXTI9_5_IRQHandler);
 WEAK_IRQ(USART3_IRQHandler);
+WEAK_IRQ(USART6_IRQHandler);
+WEAK_IRQ(I2C1_EV_IRQHandler);
+WEAK_IRQ(I2C1_ER_IRQHandler);
 
 typedef void (*vector_t)(void);
 #define IRQ(n) (16 + (n))
@@ -88,5 +91,8 @@ __attribute__((section(".isr_vector"), used)) const vector_t g_vectors[VECTORS] 
     [IRQ(TIM6_DAC_IRQn)] = TIM6_DAC_IRQHandler,
     [IRQ(EXTI9_5_IRQn)] = EXTI9_5_IRQHandler,
     [IRQ(USART3_IRQn)] = USART3_IRQHandler,
+    [IRQ(USART6_IRQn)] = USART6_IRQHandler,
+    [IRQ(I2C1_EV_IRQn)] = I2C1_EV_IRQHandler,
+    [IRQ(I2C1_ER_IRQn)] = I2C1_ER_IRQHandler,
 };
 #pragma GCC diagnostic pop

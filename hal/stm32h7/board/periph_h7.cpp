@@ -4,16 +4,16 @@
 #include "stm32h7xx.h"
 
 namespace board {
-namespace {
 
-// Alternate function on one GPIO pin (push-pull, medium speed, no pull).
-void pin_af(GPIO_TypeDef* port, uint32_t pin, uint32_t af) {
-    port->MODER = (port->MODER & ~(3u << (2u * pin))) | (2u << (2u * pin));
+void pin_af(GPIO_TypeDef* port, uint32_t pin, uint32_t af, bool open_drain, Pull pull) {
+    if (open_drain) port->OTYPER |= 1u << pin;
+    else port->OTYPER &= ~(1u << pin);
     port->OSPEEDR = (port->OSPEEDR & ~(3u << (2u * pin))) | (1u << (2u * pin));
-    port->PUPDR &= ~(3u << (2u * pin));
+    port->PUPDR = (port->PUPDR & ~(3u << (2u * pin))) | (static_cast<uint32_t>(pull) << (2u * pin));
     volatile uint32_t& afr = port->AFR[pin >> 3];
     const uint32_t shift = 4u * (pin & 7u);
     afr = (afr & ~(0xFu << shift)) | (af << shift);
+    port->MODER = (port->MODER & ~(3u << (2u * pin))) | (2u << (2u * pin));
 }
 
 void pin_output(GPIO_TypeDef* port, uint32_t pin) {
@@ -21,7 +21,17 @@ void pin_output(GPIO_TypeDef* port, uint32_t pin) {
     port->MODER = (port->MODER & ~(3u << (2u * pin))) | (1u << (2u * pin));
 }
 
-}  // namespace
+void pin_input(GPIO_TypeDef* port, uint32_t pin, Pull pull) {
+    port->PUPDR = (port->PUPDR & ~(3u << (2u * pin))) | (static_cast<uint32_t>(pull) << (2u * pin));
+    port->MODER &= ~(3u << (2u * pin));
+}
+
+void delay_us(uint32_t us) {
+    const uint32_t t0 = tim5_now_us();
+    while (tim5_now_us() - t0 < us) {
+    }
+}
+void delay_ms(uint32_t ms) { delay_us(ms * 1000u); }
 
 void Tim5Clock::init(const ClockInfo& clk) {
     RCC->APB1LENR |= RCC_APB1LENR_TIM5EN;

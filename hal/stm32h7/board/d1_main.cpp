@@ -1,0 +1,378 @@
+// D1 bench firmware for the NUCLEO-H753ZI sensor rig (docs/IMU_TEST_RIG.md).
+//
+// IMU: Grove BMI088 on I2C1 (accel 0x19, gyro 0x69). The gyro's data-ready pin INT3 (PE7,
+// EXTI7) starts each loop tick: read the gyro (and every 4th tick the accel) over I2C with
+// interrupts, then run FlightController::step(). If no data-ready edge arrives (INT3 not wired
+// yet), TIM6 ticks the loop at the same 2 kHz instead and the banner says so. If the BMI088 does
+// not answer, init is retried every 2 s, so it can be plugged in with the board running.
+//
+// RC: FS-iA6B i-BUS on USART6 RX (PC7), 115200.
+//
+// Output: the controller's motor commands go to a variable. There is no motor or ESC output in
+// this firmware, whatever the radio's arm switch says.
+//
+// Log (ST-LINK virtual COM port, 115200), every second:
+//   imu  tick, period, latency (data-ready to step done), I2C errors, late ticks
+//   gyro mean and standard deviation per axis (deg/s), accel mean (m/s^2), temperature,
+//        estimator roll / pitch / yaw (deg), gyro calibration done
+//   rc   frames per second, channels 1-6, errors
+#include <cmath>
+#include <cstdint>
+
+#include "board_h7.hpp"
+#include "drv/bmi088.hpp"
+#include "drv/ibus.hpp"
+#include "fc/flight_controller.hpp"
+#include "fc/loop_stats.hpp"
+#include "fc/text.hpp"
+#include "i2c_h7.hpp"
+#include "stm32h7xx.h"
+
+namespace {
+
+constexpr uint32_t kLoopHz = 2000;
+constexpr uint32_t kAccelDiv = 4;     // accel every 4th tick: 500 Hz (I2C time budget)
+constexpr uint32_t kTempDiv = 2000;   // temperature once a second
+constexpr uint8_t kAccAddr = 0x19, kGyroAddr = 0x69;
+constexpr uint8_t kIrqPrio = 1;       // EXTI, I2C and USART6 share one level: no preemption
+
+board::ClockInfo g_clk;
+board::Tim5Clock g_time;
+board::I2cRegBus g_acc_bus(board::g_i2c1, kAccAddr);
+board::I2cRegBus g_gyro_bus(board::g_i2c1, kGyroAddr);
+drv::Bmi088 g_imu;
+drv::IbusParser g_ibus;
+fc::FlightController g_fc;
+fc::FcInputs g_in;
+fc::FcOutputs g_out;
+fc::LoopStats g_stats;
+volatile float g_motor_sink[4];  // motor commands end here: no motor output exists
+
+enum class TickSource : uint8_t { None, Drdy, Timer };
+volatile TickSource g_source = TickSource::None;
+
+// Per-tick state (interrupt context only).
+uint8_t g_gyro_raw[6], g_acc_raw[6], g_temp_raw[2];
+uint32_t g_tick_start = 0;  // cycles at the tick
+uint32_t g_tick = 0;
+uint32_t g_late = 0;        // tick arrived while the previous one was still reading
+uint32_t g_drdy_edges = 0;
+float g_temp_c = 0.0f;
+fc::Vec3 g_accel{0.0f, 0.0f, -fc::kGravity};
+
+struct Sums {
+    double g[3] = {0, 0, 0}, gg[3] = {0, 0, 0}, a[3] = {0, 0, 0};
+    uint32_t ng = 0, na = 0;
+};
+Sums g_sums;
+
+// Published once a second from interrupt context, read by the background loop.
+struct Snapshot {
+    fc::LoopStats::Window w;
+    Sums s;
+    float temp_c = 0.0f;
+    fc::Euler att;
+    bool gyro_cal = false;
+    uint32_t late = 0, i2c_errors = 0, edges = 0;
+};
+Snapshot g_pub;
+volatile uint32_t g_pub_seq = 0;
+
+uint32_t now_us() { return board::tim5_now_us(); }
+
+uint32_t ns(uint64_t cycles) {
+    return static_cast<uint32_t>(cycles * 1000u / (g_clk.sysclk_hz / 1000000u));
+}
+
+// --- the loop tick (interrupt context) ------------------------------------------------------
+
+void run_step(bool ok) {
+    if (ok) {
+        const fc::Vec3 w = g_imu.gyro(g_gyro_raw);
+        g_in.gyro = w;
+        g_in.imu_seq = g_tick;
+        const double gv[3] = {w.x, w.y, w.z};
+        for (int i = 0; i < 3; ++i) {
+            g_sums.g[i] += gv[i];
+            g_sums.gg[i] += gv[i] * gv[i];
+        }
+        ++g_sums.ng;
+    }
+    g_in.accel = g_accel;
+    g_in.t_us = now_us();
+    g_in.rc = g_ibus.latest();
+    g_fc.step(g_in, g_out);
+    for (int m = 0; m < 4; ++m) g_motor_sink[m] = g_out.motor[m];
+
+    const uint32_t end = board::cycles();
+    g_stats.on_step(g_tick_start, end);
+    g_in.last_step_us = static_cast<float>(ns(end - g_tick_start)) * 0.001f;
+    if (g_stats.window().steps >= kLoopHz) {
+        g_pub.w = g_stats.take_window();
+        g_pub.s = g_sums;
+        g_sums = Sums{};
+        g_pub.temp_c = g_temp_c;
+        g_pub.att = g_fc.estimator().euler();
+        g_pub.gyro_cal = g_fc.imu_calibrated();
+        g_pub.late = g_late;
+        g_pub.i2c_errors = board::g_i2c1.errors();
+        g_pub.edges = g_drdy_edges;
+        g_pub_seq = g_pub_seq + 1u;
+    }
+}
+
+bool g_gyro_ok = false;  // this tick's gyro read succeeded
+
+void on_temp(bool ok) {
+    if (ok) g_temp_c = drv::Bmi088::temp_c(g_temp_raw);
+    run_step(g_gyro_ok);
+}
+
+void on_accel(bool ok) {
+    if (ok) {
+        g_accel = g_imu.accel(g_acc_raw);
+        g_sums.a[0] += g_accel.x;
+        g_sums.a[1] += g_accel.y;
+        g_sums.a[2] += g_accel.z;
+        ++g_sums.na;
+    }
+    if (g_tick % kTempDiv == 0 &&
+        board::g_i2c1.start_read(kAccAddr, drv::Bmi088::Acc::kTemp, g_temp_raw, 2, &on_temp)) {
+        return;
+    }
+    run_step(g_gyro_ok);
+}
+
+void on_gyro(bool ok) {
+    g_gyro_ok = ok;
+    if (g_tick % kAccelDiv == 0 &&
+        board::g_i2c1.start_read(kAccAddr, drv::Bmi088::Acc::kData, g_acc_raw, 6, &on_accel)) {
+        return;
+    }
+    run_step(ok);
+}
+
+void tick() {
+    const uint32_t start = board::cycles();
+    if (board::g_i2c1.busy()) {
+        ++g_late;
+        return;
+    }
+    g_tick_start = start;
+    ++g_tick;
+    if (!board::g_i2c1.start_read(kGyroAddr, drv::Bmi088::Gyro::kData, g_gyro_raw, 6, &on_gyro)) {
+        run_step(false);
+    }
+}
+
+// --- peripherals ----------------------------------------------------------------------------
+
+void drdy_init() {  // PE7 = BMI088 INT3, rising edge, EXTI7
+    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOEEN;
+    RCC->APB4ENR |= RCC_APB4ENR_SYSCFGEN;
+    (void)RCC->APB4ENR;
+    board::pin_input(GPIOE, 7u, board::Pull::Down);  // pulled low while the wire is missing
+    SYSCFG->EXTICR[1] = (SYSCFG->EXTICR[1] & ~SYSCFG_EXTICR2_EXTI7) | SYSCFG_EXTICR2_EXTI7_PE;
+    EXTI->RTSR1 |= EXTI_RTSR1_TR7;
+    EXTI_D1->PR1 = EXTI_PR1_PR7;
+    EXTI_D1->IMR1 |= EXTI_IMR1_IM7;
+    NVIC_SetPriority(EXTI9_5_IRQn, kIrqPrio);
+    NVIC_EnableIRQ(EXTI9_5_IRQn);
+}
+
+uint32_t tim_hz() { return g_clk.sysclk_hz == g_clk.pclk1_hz ? g_clk.pclk1_hz : 2u * g_clk.pclk1_hz; }
+
+void tim6_start() {
+    RCC->APB1LENR |= RCC_APB1LENR_TIM6EN;
+    (void)RCC->APB1LENR;
+    TIM6->CR1 = 0u;
+    TIM6->PSC = 1u;
+    TIM6->ARR = tim_hz() / 2u / kLoopHz - 1u;
+    TIM6->EGR = TIM_EGR_UG;
+    TIM6->SR = 0u;
+    TIM6->DIER = TIM_DIER_UIE;
+    NVIC_SetPriority(TIM6_DAC_IRQn, kIrqPrio);
+    NVIC_EnableIRQ(TIM6_DAC_IRQn);
+    TIM6->CR1 = TIM_CR1_CEN;
+}
+
+uint32_t g_rc_overruns = 0, g_rc_line_errors = 0;
+
+void ibus_init() {  // USART6 RX on PC7
+    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOCEN;
+    RCC->APB2ENR |= RCC_APB2ENR_USART6EN;
+    (void)RCC->APB2ENR;
+    board::pin_af(GPIOC, 7u, 7u, false, board::Pull::Up);  // idle high
+    USART6->CR1 = 0u;
+    // Kernel clock rcc_pclk2 (USART16SEL reset value), same 120 MHz as PCLK1 here.
+    USART6->BRR = (g_clk.pclk1_hz + 115200u / 2u) / 115200u;
+    USART6->CR1 = USART_CR1_RE | USART_CR1_RXNEIE_RXFNEIE | USART_CR1_UE;
+    NVIC_SetPriority(USART6_IRQn, kIrqPrio);
+    NVIC_EnableIRQ(USART6_IRQn);
+}
+
+// --- background -----------------------------------------------------------------------------
+
+int32_t mdeg(float rad) { return static_cast<int32_t>(rad * (180000.0f / fc::kPi)); }
+
+void log_line(const char* s) { board::log_write(s); }
+
+void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
+    fc::Text<200> t;
+    const auto& w = p.w;
+    t.str("t=").u32(seconds).str(" imu ");
+    t.str(g_source == TickSource::Drdy ? "drdy" : "tim6");
+    if (w.periods) {
+        const uint32_t mean = static_cast<uint32_t>(w.period_sum / w.periods);
+        t.str(" period=").fixed(static_cast<int32_t>(ns(w.period_min)), 3);
+        t.ch('/').fixed(static_cast<int32_t>(ns(mean)), 3);
+        t.ch('/').fixed(static_cast<int32_t>(ns(w.period_max)), 3).str("us");
+    }
+    t.str(" lat=").fixed(static_cast<int32_t>(ns(w.exec_mean())), 1);
+    t.ch('/').fixed(static_cast<int32_t>(ns(w.exec_max)), 1).str("us");
+    t.str(" late=").u32(p.late).str(" i2c_err=").u32(p.i2c_errors);
+    t.str(" edges=").u32(p.edges).ch('\n');
+    log_line(t.c_str());
+
+    t.clear().str("  gyro dps");
+    const double n = p.s.ng ? static_cast<double>(p.s.ng) : 1.0;
+    for (int i = 0; i < 3; ++i) {
+        const double mean = p.s.g[i] / n;
+        double var = p.s.gg[i] / n - mean * mean;
+        if (var < 0.0) var = 0.0;
+        t.ch(' ').fixed(static_cast<int32_t>(mean * 180000.0 / 3.141592653589793), 3);
+        t.str("~").fixed(static_cast<int32_t>(std::sqrt(var) * 180000.0 / 3.141592653589793), 3);
+    }
+    t.str(" acc");
+    const double na = p.s.na ? static_cast<double>(p.s.na) : 1.0;
+    for (int i = 0; i < 3; ++i) t.ch(' ').fixed(static_cast<int32_t>(p.s.a[i] / na * 1000.0), 3);
+    t.str(" T=").fixed(static_cast<int32_t>(p.temp_c * 1000.0f), 3);
+    t.str(" rpy=").fixed(mdeg(p.att.roll), 3).ch(',').fixed(mdeg(p.att.pitch), 3);
+    t.ch(',').fixed(mdeg(p.att.yaw), 3).str(p.gyro_cal ? " cal" : " (cal...)").ch('\n');
+    log_line(t.c_str());
+
+    fc::RcFrame f;
+    __disable_irq();
+    f = g_ibus.latest();
+    const uint32_t bad = g_ibus.checksum_errors();
+    __enable_irq();
+    t.clear().str("  rc ").u32(rc_frames).str("/s ch");
+    for (int c = 0; c < 6; ++c) t.ch(' ').u32(f.ch[c]);
+    t.str(" bad=").u32(bad).str(" ovr=").u32(g_rc_overruns).str(" ferr=").u32(g_rc_line_errors);
+    t.ch('\n');
+    log_line(t.c_str());
+}
+
+bool imu_try_init() {
+    const drv::Bmi088Status st = g_imu.init(g_acc_bus, g_gyro_bus, &board::delay_ms);
+    fc::Text<96> t;
+    t.str("bmi088: ").str(drv::to_string(st)).ch('\n');
+    log_line(t.c_str());
+    return st == drv::Bmi088Status::Ok;
+}
+
+void log_rc_only(uint32_t seconds, uint32_t rc_frames) {
+    fc::RcFrame f;
+    __disable_irq();
+    f = g_ibus.latest();
+    __enable_irq();
+    fc::Text<120> t;
+    t.str("t=").u32(seconds).str(" no imu; rc ").u32(rc_frames).str("/s ch");
+    for (int c = 0; c < 6; ++c) t.ch(' ').u32(f.ch[c]);
+    t.ch('\n');
+    log_line(t.c_str());
+}
+
+}  // namespace
+
+extern "C" void EXTI9_5_IRQHandler() {
+    if (EXTI_D1->PR1 & EXTI_PR1_PR7) {
+        EXTI_D1->PR1 = EXTI_PR1_PR7;
+        ++g_drdy_edges;
+        if (g_source == TickSource::Drdy) tick();
+    }
+    __DSB();
+}
+
+extern "C" void TIM6_DAC_IRQHandler() {
+    TIM6->SR = 0u;
+    if (g_source == TickSource::Timer) tick();
+    __DSB();
+}
+
+extern "C" void USART6_IRQHandler() {
+    const uint32_t isr = USART6->ISR;
+    if (isr & USART_ISR_ORE) {
+        USART6->ICR = USART_ICR_ORECF;
+        ++g_rc_overruns;
+    }
+    if (isr & (USART_ISR_FE | USART_ISR_NE)) {
+        USART6->ICR = USART_ICR_FECF | USART_ICR_NECF;
+        ++g_rc_line_errors;
+    }
+    if (isr & USART_ISR_RXNE_RXFNE) g_ibus.feed(static_cast<uint8_t>(USART6->RDR), now_us());
+}
+
+int main() {
+    board::caches_init();
+    g_clk = board::sysclk_init(/*hse_bypass=*/true);
+    board::cycles_init();
+    board::leds_init();
+    g_time.init(g_clk);
+    board::log_init(g_clk, 115200u);
+    log_line("\ndrone-fc D1 bench (NUCLEO-H753ZI): BMI088 on I2C1, i-BUS on USART6, no motors\n");
+
+    fc::FcConfig cfg;
+    g_fc.init(cfg, &now_us);
+    const uint32_t cyc = g_clk.sysclk_hz / kLoopHz;
+    g_stats.configure(cyc, cyc / 100u);  // nominal 500 us; the chip's own clock sets the real rate
+
+    board::g_i2c1.init(board::I2c1::kFast400k, kIrqPrio);
+    ibus_init();
+    drdy_init();
+
+    bool imu_ok = false;
+    uint32_t last_try = now_us() - 2000000u;
+    uint32_t last_rc_log = now_us();
+    uint32_t seen = g_pub_seq, seconds = 0, last_frames = 0;
+    for (;;) {
+        const uint32_t now = now_us();
+        if (!imu_ok) {
+            if (now - last_try >= 2000000u) {
+                last_try = now;
+                imu_ok = imu_try_init();
+                if (imu_ok) {
+                    // Data-ready edges arrive at 2 kHz once the gyro runs; none in 50 ms = no wire.
+                    const uint32_t e0 = g_drdy_edges;
+                    board::delay_ms(50);
+                    const bool drdy = g_drdy_edges - e0 > 20u;
+                    g_source = drdy ? TickSource::Drdy : TickSource::Timer;
+                    if (!drdy) tim6_start();
+                    log_line(drdy ? "tick: gyro data-ready on PE7 (INT3)\n"
+                                  : "tick: TIM6 2 kHz (no data-ready edges on PE7: INT3 not wired?)\n");
+                }
+            }
+            if (now - last_rc_log >= 1000000u) {
+                last_rc_log = now;
+                ++seconds;
+                const uint32_t fr = g_ibus.frames();
+                log_rc_only(seconds, fr - last_frames);
+                last_frames = fr;
+                board::led_green(seconds & 1u);
+            }
+            continue;
+        }
+        const uint32_t seq = g_pub_seq;
+        if (seq == seen) continue;
+        __disable_irq();
+        const Snapshot p = g_pub;
+        __enable_irq();
+        seen = seq;
+        ++seconds;
+        const uint32_t fr = g_ibus.frames();
+        board::led_green(seconds & 1u);
+        board::led_red(p.w.overruns != 0 || p.late != 0);
+        log_snapshot(p, seconds, fr - last_frames);
+        last_frames = fr;
+    }
+}

@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "hal/hal.hpp"
+#include "stm32h7xx.h"
 
 namespace board {
 
@@ -41,6 +42,17 @@ uint32_t tim5_now_us();  // the same counter, for code that wants a plain functi
 // Polled transmit from the background loop only, never from an interrupt.
 void log_init(const ClockInfo& clk, uint32_t baud);
 void log_write(const char* s);
+
+// GPIO helpers. Port registers come from the CMSIS header (GPIO_TypeDef).
+enum class Pull : uint32_t { None = 0, Up = 1, Down = 2 };
+void pin_af(GPIO_TypeDef* port, uint32_t pin, uint32_t af, bool open_drain = false,
+            Pull pull = Pull::None);
+void pin_output(GPIO_TypeDef* port, uint32_t pin);
+void pin_input(GPIO_TypeDef* port, uint32_t pin, Pull pull);
+
+// Busy waits on TIM5 (init code only; TIM5 must be running).
+void delay_us(uint32_t us);
+void delay_ms(uint32_t ms);
 
 // User LEDs on the Nucleo: LD1 green PB0, LD3 red PB14 (LD2 on PE1 is left alone: rev A uses
 // PE1 as UART8_TX).

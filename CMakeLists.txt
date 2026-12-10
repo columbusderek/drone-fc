@@ -22,6 +22,8 @@ add_library(fc_hal INTERFACE)
 target_include_directories(fc_hal INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/hal/include)
 target_link_libraries(fc_hal INTERFACE fc_core)
 
+add_subdirectory(drivers)
+
 if(CMAKE_CROSSCOMPILING)
   # Embedded build: core only for now, plus a link check (no heap, hard-float ABI).
   add_subdirectory(hal/stm32h7)

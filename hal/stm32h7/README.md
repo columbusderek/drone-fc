@@ -32,6 +32,30 @@ FAIL.TXT means success).
 Jitter is measured at interrupt entry, so it includes interrupt latency; it does not yet include
 the SPI read the real loop will add in D1.
 
+## D1 sensor bench (`board/d1_main.cpp`, target `fc_d1`)
+
+Wiring: `docs/IMU_TEST_RIG.md` §3. Flash `fc_d1.bin` the same way as D0.
+
+- **BMI088 (Grove, I2C1 PB8/PB9, 400 kHz, accel 0x19, gyro 0x69).** Init is retried every 2 s
+  until it answers, so the board can be wired while running. Each tick reads the gyro with
+  interrupts (`i2c_h7.cpp`), every 4th tick the accel too (I2C at 400 kHz takes ~0.2 ms per
+  6-byte read, so gyro 2 kHz + accel 500 Hz fits in 500 µs), then runs `FlightController::step()`.
+- **Tick:** gyro data-ready on INT3 → PE7 (EXTI7). If no edges arrive within 50 ms of init
+  (INT3 not soldered yet) TIM6 ticks at 2 kHz instead; the log says which.
+- **i-BUS** on USART6 RX (PC7), 115200, parsed byte by byte in the interrupt (`drv::IbusParser`).
+- **No motors:** the controller's motor commands go to a variable. A real radio can arm the
+  controller logic, but no pin drives an ESC.
+
+Log, every second (`lat` = data-ready to step done, including the I2C reads):
+
+    t=12 imu drdy period=499.1/500.2/501.0us lat=231.4/455.0us late=0 i2c_err=0 edges=24000
+      gyro dps 0.120~0.045 -0.310~0.050 0.050~0.040 acc 0.012 -0.020 -9.806 T=27.125 rpy=0.1,-0.2,0.0 cal
+      rc 142/s ch 1500 1500 1000 1500 1000 1000 bad=0 ovr=0 ferr=0
+
+(Illustrative numbers.) `gyro` gives mean~standard deviation per axis (the noise numbers for
+T1), `acc` the mean in body FRD (level and still: z ≈ -9.81), `late` counts ticks dropped
+because the previous I2C read was still running.
+
 ## Planned contents
 
 | File | Implements | Hardware |
