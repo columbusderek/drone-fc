@@ -1,4 +1,4 @@
-// drone-fc sensor test plate v0.3 (D0-D2): one printed plate that carries the NUCLEO-H753ZI,
+// drone-fc sensor test plate v0.4 (D0-D2): one printed plate that carries the NUCLEO-H753ZI,
 // the IMU, baro, GPS + compass mast and the RC receiver, so the whole FC sensor set can sit on
 // the bench or bolt to the PAROL6 wrist as one rigid unit.  Units: mm.
 //
@@ -14,14 +14,14 @@
 //          lock the plate's rotation.
 //
 // Printed parts, all printed as modelled (flat face down, no supports):
-//   part = "plate" | "imu_carrier" | "gps_mast" | "arm_adapter" | "assembly"
+//   part = "plate" | "imu_carrier" | "baro_carrier" | "gps_mast" | "arm_adapter" | "assembly"
 //
 // Board values come from the vendor CAD in C:\Projects\parol6\cad (v0.2): the Nucleo STEP, the
 // Grove BMI088 Eagle board file, the Holybro Micro M10 STEP, the Adafruit BMP58x STEP, the FS-iA6B
 // STEP and the PAROL6 Pneumatic_gripper_holder STEP.
 // Check the real boards with calipers before printing; the fits have only 0.2-0.25 mm play.
 
-part = "assembly";   // [plate, imu_carrier, gps_mast, arm_adapter, assembly]
+part = "assembly";   // [plate, imu_carrier, baro_carrier, gps_mast, arm_adapter, assembly]
 
 /* [Plate] */
 plate_x0 = -80;  plate_x1 = 72;     // rear .. front edge
@@ -68,6 +68,7 @@ baro_w = 17.78; baro_l = 25.4;
 baro_holes = [[2.54, 2.54], [2.54, 22.86]];   // [across, along] from the board's rear/right corner
 baro_hole_d = 2.1;            // M2.5 self-tap pilot
 baro_c = [36, -50];
+baro_standoff_h = 10;         // free room under the baro board (header tails, solder joints)
 // FS-iA6B receiver (cad/flysky ia6b.stp): case 47.1 x 26.2 x 15.0.  The servo/i-BUS pins sit in
 // a well open at one end face (plugs push in lengthways, over the full 15 mm height); the two
 // antennas leave the corners of the other end.  The cradle has side walls only, both ends open:
@@ -153,8 +154,8 @@ module plate() {
         // IMU carrier: 2 x M3 clearance (carrier screws from below into the carrier)
         for (p = carrier_screws) translate([imu_c[0] + p[0], imu_c[1] + p[1], -1]) cylinder(d = 3.4, h = plate_t + 2);
         for (p = carrier_screws) translate([imu_c[0] + p[0], imu_c[1] + p[1], -1]) cylinder(d = 6.2, h = 3.2);   // head counterbore
-        // baro: M2.5 pilots, screwed straight into the plate
-        for (h = baro_holes) translate([baro_c[0] - baro_w/2 + h[0], baro_c[1] - baro_l/2 + h[1], 1]) cylinder(d = baro_hole_d, h = plate_t);
+        // baro carrier: 2 x M2.5 clearance, screwed from below (a v0.3 plate has blind pilots here: drill them 3 mm)
+        for (h = baro_holes) translate([baro_c[0] - baro_w/2 + h[0], baro_c[1] - baro_l/2 + h[1], -1]) { cylinder(d = 2.9, h = plate_t + 2); cylinder(d = 5.6, h = 3.2); }
         // bus board: M3 self-tap pilots in its standoffs
         for (s = [-1, 1]) translate([bus_c[0], bus_c[1] + s * bus_hole_dy, plate_t]) cylinder(d = nuc_hole_d, h = bus_standoff_h + 1);
         // mast socket: M3 from below
@@ -168,7 +169,7 @@ module plate() {
         // forward arrow and label, engraved 0.6 mm in the top face
         translate([plate_x1 - 22, 10, plate_t - 0.6]) linear_extrude(1) polygon([[0, -4], [12, -4], [12, -8], [20, 0], [12, 8], [12, 4], [0, 4]]);
         translate([plate_x1 - 8, 40, plate_t - 0.6]) rotate(-90) linear_extrude(1) text("X FWD", size = 5, halign = "center");
-        translate([-40, plate_y1 - 10, plate_t - 0.6]) linear_extrude(1) text("drone-fc sensor plate v0.3", size = 4, halign = "center");
+        translate([-40, plate_y1 - 10, plate_t - 0.6]) linear_extrude(1) text("drone-fc sensor plate v0.4", size = 4, halign = "center");
         translate([nuc_x0 + nuc_w/2, nuc_l/2 + 8, plate_t - 0.6]) linear_extrude(1) text("ST-LINK USB end", size = 4, halign = "center");
         translate([0, 0, plate_t - label_depth]) linear_extrude(1) labels_2d();
         // weight relief under the Nucleo (keeps the standoff ring and the mount area solid)
@@ -209,6 +210,24 @@ module imu_carrier() {
         }
         // arrow to the plate's front edge (+x)
         translate([7, -13, carrier_t - 0.6]) linear_extrude(1) polygon([[-3, -1.2], [1, -1.2], [1, -3], [5, 0], [1, 3], [1, 1.2], [-3, 1.2]]);
+    }
+}
+
+// ---------------------------------------------------------------- baro carrier
+// Standoff for the BMP58x breakout with a pin header soldered on.  Origin at the board's
+// rear/right corner, [across (plate x), along (plate y)].  Two screw posts under the board's holes;
+// two plain rests under the header edge's corners, outside the 8 pins, take the push of the
+// plugs.  Each post is one M2.5 pilot right through: board screw from the top, plate screw
+// from under the plate.
+module baro_carrier() {
+    e = 1.2;                                  // base margin around the board
+    difference() {
+        union() {
+            rounded_rect(-e, baro_w + e, -e, baro_l + e, 2, carrier_t);
+            for (h = baro_holes) translate(concat(h, carrier_t)) cylinder(d1 = 7, d2 = 5, h = baro_standoff_h);
+            for (y = [-e, baro_l - 1.9]) translate([baro_w - 5, y, carrier_t - 0.1]) cube([5, 1.9 + e, baro_standoff_h + 0.1]);
+        }
+        for (h = baro_holes) translate(concat(h, -1)) cylinder(d = baro_hole_d, h = carrier_t + baro_standoff_h + 2);
     }
 }
 
@@ -277,7 +296,7 @@ module assembly_tags() {
     tag(rx_c[0], rx_c[1] - 9, zr, "< pins    antennas >", 3);
     zi = plate_t + carrier_t + imu_standoff_h + imu_t + 0.2;
     tag(imu_c[0] - 3, imu_c[1] - 12, zi, "IMU BMI088", 4, 90); tag(imu_c[0] + 4, imu_c[1] - 12, zi, "< Grove plug", 3, 90);
-    tag(baro_c[0], baro_c[1] + 5, plate_t + 1.8, "BARO", 4); tag(baro_c[0], baro_c[1] - 1, plate_t + 1.8, "BMP581", 3.4);
+    tag(baro_c[0], baro_c[1] + 5, plate_t + carrier_t + baro_standoff_h + 1.8, "BARO", 4); tag(baro_c[0], baro_c[1] - 1, plate_t + carrier_t + baro_standoff_h + 1.8, "BMP581", 3.4);
     zg = plate_t + 1 + mast_h + 3 + gps_post_h + gps_h + 0.2;
     tag(mast_c[0], mast_c[1] + 5, zg, "GPS M10", 4.4); tag(mast_c[0], mast_c[1] - 1, zg, "+ compass", 3.6); tag(mast_c[0], mast_c[1] - 7, zg, "< plug", 3);
 }
@@ -292,7 +311,7 @@ module assembly() {
     // bus board
     ghost("#827717") translate([bus_c[0] - bus_w/2, bus_c[1] - bus_l/2, plate_t + bus_standoff_h]) cube([bus_w, bus_l, 1.6]);
     // baro board
-    ghost("#7b1fa2") translate([baro_c[0] - baro_w/2, baro_c[1] - baro_l/2, plate_t]) cube([baro_w, baro_l, 1.6]);
+    translate([baro_c[0] - baro_w/2, baro_c[1] - baro_l/2, plate_t]) { color("#d9622b") baro_carrier(); ghost("#7b1fa2") translate([0, 0, carrier_t + baro_standoff_h]) cube([baro_w, baro_l, 1.6]); }
     // receiver
     ghost("#ad1457") translate([rx_c[0] - rx_l/2, rx_c[1] - rx_w/2, plate_t]) cube([rx_l, rx_w, rx_h]);
     // mast + GPS
@@ -304,6 +323,7 @@ module assembly() {
 
 if (part == "plate") plate();
 else if (part == "imu_carrier") imu_carrier();
+else if (part == "baro_carrier") baro_carrier();
 else if (part == "gps_mast") gps_mast();
 else if (part == "arm_adapter") rotate([180, 0, 0]) arm_adapter();   // disc face down on the bed
 else assembly();

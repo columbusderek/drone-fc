@@ -62,6 +62,7 @@ style as the marker-cube mount and the stereo head). Previews:
 [`sensor_plate_assembly.png`](../hw/rig/sensor_plate_assembly.png),
 [`sensor_plate_top.png`](../hw/rig/sensor_plate_top.png),
 [`imu_carrier.png`](../hw/rig/imu_carrier.png),
+[`baro_carrier.png`](../hw/rig/baro_carrier.png),
 [`arm_adapter.png`](../hw/rig/arm_adapter.png).
 
 Board dimensions come from the vendor CAD in `C:\Projects\parol6\cad` (v0.2): the Nucleo STEP,
@@ -71,12 +72,12 @@ FS-iA6B STEP and the PAROL6 Pneumatic_gripper_holder STEP.
 Make the STLs (they go to `build/rig/`, not into git):
 
 ```powershell
-foreach ($p in "plate","imu_carrier","gps_mast","arm_adapter") { & "C:\Program Files\OpenSCAD (Nightly)\openscad.com" -o "build\rig\$p.stl" -D "part=""$p""" hw\rig\sensor_plate.scad }
+foreach ($p in "plate","imu_carrier","baro_carrier","gps_mast","arm_adapter") { & "C:\Program Files\OpenSCAD (Nightly)\openscad.com" -o "build\rig\$p.stl" -D "part=""$p""" hw\rig\sensor_plate.scad }
 ```
 
 ### 2.1 Layout (top view, X forward)
 
-Each board has its name engraved beside it on the plate (v0.3, [sensor_plate_labels.png](../hw/rig/sensor_plate_labels.png));
+Each board has its name engraved beside it on the plate (v0.4, [sensor_plate_labels.png](../hw/rig/sensor_plate_labels.png));
 [sensor_plate_top.png](../hw/rig/sensor_plate_top.png) shows the boards in place with their connector ends.
 
 | Item | Where | How it's held |
@@ -84,7 +85,7 @@ Each board has its name engraved beside it on the plate (v0.3, [sensor_plate_lab
 | Plate | 152 x 194 x 5 mm | Origin = 1/4"-20 mount point |
 | NUCLEO-H753ZI | Rear half, long side across the plate, ST-LINK USB end to the left (engraved) | 4 x 15 mm standoffs at its corner holes (2 mm in from each edge; parts and pin tails reach 8.4 mm under the board), M3 self-tapping. CN11 runs along the rear edge, CN12 along the front |
 | IMU (Grove BMI088) | Front, centre line: the **chip** is 36 mm ahead of the mount axis | Separate printed carrier with its origin at the chip. The board screws chip-up onto three 10 mm standoffs (3 x M2 through its tabs, X arrow forward), leaving 10 mm of open room under it for wires soldered to the back pads. Two cable-tie anchors in the base take the pull off the joints. Carrier held by 2 x M3 from below, engraved arrow to the front edge |
-| BMP58x (Adafruit) | Front right | 2 x M2.5 on the plate; open-cell foam over it |
+| BMP58x (Adafruit) | Front right | Printed `baro_carrier` (v0.4), 10 mm of room under the board: 2 x M2.5 down into its posts, 2 x M2.5 up from under the plate. Two rests support the header edge. Solder the header with its long pins **up**; pins pointing down with plugs on need about 20 mm. Open-cell foam over the sensor |
 | Bus board | Between the Nucleo's front edge and the receiver, beside CN12's I2C pins | 2 x M3 on 5 mm standoffs |
 | FS-iA6B receiver | Front left, pin-header end to the rear, antennas forward | Printed cradle (side walls only; both ends open for the plugs and the antennas) + a cable tie through two slots |
 | GPS (Holybro Micro M10 + compass) | Front right corner, on a 60 mm mast | Mast spigot + M3 from below. The module sits on four 3 mm posts on a 42 x 34 mm pad, antenna arrow forward, connector to the rear; held by a nylon strap through the pad slots with thin foam tape on the posts (no screws: Derek, 2026-12-11; the two 1.1 mm pilots in the rear posts are optional), and a cable-tie slot behind the connector. Keeps the compass ~60 mm from the Nucleo and its USB cable |
@@ -118,10 +119,19 @@ lever arm the arm tests start from.
   Don't thread the plate onto the bolt with the nut in its pocket: it would come tight at a random
   angle, usually outside the slots' ±12°.
 
+- **IMU and baro carriers on the plate:** both are screwed from **under** the plate, so the plate
+  comes off the tripod or arm first.
+  1. Thread the two cable ties through the IMU carrier base. Arrow to the front edge, 2 x M3 up
+     through the plate.
+  2. Baro carrier with its two round posts to the rear, 2 x M2.5 x 10 up through the plate.
+     **A v0.3 plate** has blind 2.1 mm pilots here: drill both through at 3 mm. No reprint needed.
+  3. Solder the wires and the header, then screw the boards down from the top.
+  4. Fit the GPS mast last: its pad overhangs one baro screw.
+
 ### 2.3 Printing
 
 - PETG, 4 perimeters, 40 % gyroid infill, 0.2 mm layers.
-- Every part prints as modelled, flat face down: the plate, the IMU carrier and the arm adapter
+- Every part prints as modelled, flat face down: the plate, the IMU and baro carriers and the arm adapter
   (disc down) need no supports.
 - The GPS mast prints spigot down, so its 42 x 34 mm pad overhangs the top of the cone: use tree
   supports, touching the build plate only, under the pad.
@@ -141,7 +151,8 @@ lever arm the arm tests start from.
 | 3 | M3 x 6 | IMU carrier (2), mast (1) |
 | 2 | M3 x 8 self-tapping | Bus board |
 | 3 | M2 x 6 self-tapping | Grove board on its standoffs (M2 x 8 also fits) |
-| 2 | M2.5 x 6 self-tapping | Baro board |
+| 2 | M2.5 x 6 self-tapping | Baro board on its carrier |
+| 2 | M2.5 x 10 self-tapping | Baro carrier, from under the plate |
 | 1 | Nylon tie or hook-and-loop strap + thin double-sided foam tape | GPS module (M1.4 x 4 screws optional) |
 | 1 | Stripboard ~25 x 30 mm + 20 male header pins | Bus board (3V3, 5V, GND, SCL, SDA) |
 | ~25 | Female-female Dupont jumpers, 10–15 cm | Nucleo and bus-board wiring |
