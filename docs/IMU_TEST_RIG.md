@@ -76,6 +76,9 @@ foreach ($p in "plate","imu_carrier","gps_mast","arm_adapter") { & "C:\Program F
 
 ### 2.1 Layout (top view, X forward)
 
+Each board has its name engraved beside it on the plate (v0.3, [sensor_plate_labels.png](../hw/rig/sensor_plate_labels.png));
+[sensor_plate_top.png](../hw/rig/sensor_plate_top.png) shows the boards in place with their connector ends.
+
 | Item | Where | How it's held |
 |---|---|---|
 | Plate | 152 x 194 x 5 mm | Origin = 1/4"-20 mount point |

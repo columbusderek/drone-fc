@@ -1,4 +1,4 @@
-// drone-fc sensor test plate v0.2 (D0-D2): one printed plate that carries the NUCLEO-H753ZI,
+// drone-fc sensor test plate v0.3 (D0-D2): one printed plate that carries the NUCLEO-H753ZI,
 // the IMU, baro, GPS + compass mast and the RC receiver, so the whole FC sensor set can sit on
 // the bench or bolt to the PAROL6 wrist as one rigid unit.  Units: mm.
 //
@@ -93,6 +93,23 @@ carrier_t = 4;        // floor under the board
 pocket_d = 1.0;       // board edges sit in a pocket: sets the IMU yaw to the plate edges
 fit = 0.2;
 
+/* [Labels] */
+label_size = 4;       // engraved text height
+label_font = "Liberation Sans:style=Bold";
+label_depth = 0.6;
+// Engraved beside each board, clear of its footprint, so they stay readable with the boards on.
+// [text, x, y, halign]
+plate_labels = [
+    ["NUCLEO-H753ZI", -50, -76, "center"],
+    ["BUS", 4, 50, "center"],
+    ["RECEIVER FS-iA6B", 68, 90, "right"],
+    ["IMU BMI088", 33, 14.5, "center"],
+    ["BARO", 46.5, -47, "left"],
+    ["BMP581", 46.5, -53, "left"],
+    ["GPS + COMPASS", 27, -76, "right"],
+    ["M10 (on mast)", 27, -82, "right"],
+];
+
 $fn = 48;
 
 // ---------------------------------------------------------------- helpers
@@ -109,6 +126,9 @@ module arc_slot(r, a0, a1, w, h) {
 function nuc_xy(p) = [nuc_x0 + p[0], -nuc_l / 2 + p[1]];
 
 // ---------------------------------------------------------------- plate
+module labels_2d() {
+    for (l = plate_labels) translate([l[1], l[2]]) text(l[0], size = label_size, font = label_font, halign = l[3]);
+}
 module plate() {
     difference() {
         union() {
@@ -146,8 +166,9 @@ module plate() {
         // forward arrow and label, engraved 0.6 mm in the top face
         translate([plate_x1 - 22, 10, plate_t - 0.6]) linear_extrude(1) polygon([[0, -4], [12, -4], [12, -8], [20, 0], [12, 8], [12, 4], [0, 4]]);
         translate([plate_x1 - 8, 40, plate_t - 0.6]) rotate(-90) linear_extrude(1) text("X FWD", size = 5, halign = "center");
-        translate([-40, plate_y1 - 10, plate_t - 0.6]) linear_extrude(1) text("drone-fc sensor plate v0.2", size = 4, halign = "center");
+        translate([-40, plate_y1 - 10, plate_t - 0.6]) linear_extrude(1) text("drone-fc sensor plate v0.3", size = 4, halign = "center");
         translate([nuc_x0 + nuc_w/2, nuc_l/2 + 8, plate_t - 0.6]) linear_extrude(1) text("ST-LINK USB end", size = 4, halign = "center");
+        translate([0, 0, plate_t - label_depth]) linear_extrude(1) labels_2d();
         // weight relief under the Nucleo (keeps the standoff ring and the mount area solid)
         for (y = [-40, 0, 40]) translate([nuc_x0 + 35, y, -1]) rounded_rect(-18, 18, -14, 14, 5, plate_t + 2);
     }
@@ -233,6 +254,25 @@ module arm_adapter() {
 }
 
 // ---------------------------------------------------------------- assembly
+// Names floating over the parts, for the pictures only (never printed).
+module tag(x, y, z, s, size = 4, rot = 0, c = "white") {
+    color(c) translate([x, y, z]) rotate(rot) linear_extrude(0.4) text(s, size = size, font = label_font, halign = "center", valign = "center");
+}
+module assembly_tags() {
+    zn = plate_t + nuc_standoff_h + nuc_t + 0.2; nx = nuc_x0 + nuc_w/2;
+    tag(nx, 6, zn, "NUCLEO-", 7); tag(nx, -6, zn, "H753ZI", 7);
+    tag(nx, 60, zn, "ST-LINK USB", 4); tag(nx, -60, zn, "Ethernet / user USB", 4);
+    tag(nuc_x0 + 5, 0, zn, "CN11", 4, 90); tag(nuc_x0 + nuc_w - 5, 0, zn, "CN12", 4, 90);
+    tag(bus_c[0], bus_c[1] + 4, plate_t + bus_standoff_h + 1.8, "BUS", 4); tag(bus_c[0], bus_c[1] - 3, plate_t + bus_standoff_h + 1.8, "BOARD", 3.6);
+    zr = plate_t + rx_h + 0.2;
+    tag(rx_c[0], rx_c[1] + 5, zr, "RECEIVER", 4.5); tag(rx_c[0], rx_c[1] - 2, zr, "FS-iA6B", 4);
+    tag(rx_c[0], rx_c[1] - 9, zr, "< pins    antennas >", 3);
+    zi = plate_t + carrier_t + imu_t + 0.2;
+    tag(imu_c[0] - 3, imu_c[1] - 12, zi, "IMU BMI088", 4, 90); tag(imu_c[0] + 4, imu_c[1] - 12, zi, "< Grove plug", 3, 90);
+    tag(baro_c[0], baro_c[1] + 5, plate_t + 1.8, "BARO", 4); tag(baro_c[0], baro_c[1] - 1, plate_t + 1.8, "BMP581", 3.4);
+    zg = plate_t + 1 + mast_h + 3 + gps_post_h + gps_h + 0.2;
+    tag(mast_c[0], mast_c[1] + 5, zg, "GPS M10", 4.4); tag(mast_c[0], mast_c[1] - 1, zg, "+ compass", 3.6); tag(mast_c[0], mast_c[1] - 7, zg, "< plug", 3);
+}
 module ghost(c) { color(c, 0.55) children(); }
 module assembly() {
     color("#e8a33d") plate();
@@ -251,6 +291,7 @@ module assembly() {
     translate(concat(mast_c, plate_t + 1)) { color("#d9622b") gps_mast(); ghost("#455a64") translate([-gps_l/2, -gps_w/2, mast_h + 3 + gps_post_h]) cube([gps_l, gps_w, gps_h]); }
     // arm adapter under the plate (z flipped so its disc meets the plate's bottom face)
     color("#90a4ae", 0.8) translate([0, 0, block_bottom - cap_floor]) rotate([180, 0, 0]) arm_adapter();
+    assembly_tags();
 }
 
 if (part == "plate") plate();
