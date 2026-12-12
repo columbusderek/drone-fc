@@ -87,7 +87,7 @@ Each board has its name engraved beside it on the plate (v0.3, [sensor_plate_lab
 | BMP58x (Adafruit) | Front right | 2 x M2.5 on the plate; open-cell foam over it |
 | Bus board | Between the Nucleo's front edge and the receiver, beside CN12's I2C pins | 2 x M3 on 5 mm standoffs |
 | FS-iA6B receiver | Front left, pin-header end to the rear, antennas forward | Printed cradle (side walls only; both ends open for the plugs and the antennas) + a cable tie through two slots |
-| GPS (Holybro Micro M10 + compass) | Front right corner, on a 60 mm mast | Mast spigot + M3 from below. The module sits on four 3 mm posts on a 42 x 34 mm pad, antenna arrow forward, connector to the rear; 2 x M1.4 self-tapping through its holes, a strap as backup, and a cable-tie slot behind the connector. Keeps the compass ~60 mm from the Nucleo and its USB cable |
+| GPS (Holybro Micro M10 + compass) | Front right corner, on a 60 mm mast | Mast spigot + M3 from below. The module sits on four 3 mm posts on a 42 x 34 mm pad, antenna arrow forward, connector to the rear; held by a nylon strap through the pad slots with thin foam tape on the posts (no screws: Derek, 2026-12-11; the two 1.1 mm pilots in the rear posts are optional), and a cable-tie slot behind the connector. Keeps the compass ~60 mm from the Nucleo and its USB cable |
 | Cable-tie slots | Along both long edges and beside the sensors | Strain relief for every jumper bundle |
 | Engraved arrow "X FWD" | Front edge | Defines the plate's +x = drone body +x |
 
@@ -142,7 +142,7 @@ lever arm the arm tests start from.
 | 2 | M3 x 8 self-tapping | Bus board |
 | 3 | M2 x 6 self-tapping | Grove board in its carrier |
 | 2 | M2.5 x 6 self-tapping | Baro board |
-| 2 | M1.4 x 4 self-tapping | GPS module |
+| 1 | Nylon tie or hook-and-loop strap + thin double-sided foam tape | GPS module (M1.4 x 4 screws optional) |
 | 1 | Stripboard ~25 x 30 mm + 20 male header pins | Bus board (3V3, 5V, GND, SCL, SDA) |
 | ~25 | Female-female Dupont jumpers, 10–15 cm | Nucleo and bus-board wiring |
 | 1 | Grove 4-pin to female Dupont cable | Grove BMI088 |
