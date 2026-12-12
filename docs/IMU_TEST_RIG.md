@@ -99,15 +99,24 @@ lever arm the arm tests start from.
 ### 2.2 Mounting
 
 - **Bench:** a captive 1/4"-20 nut in a boss on top of the plate, the same interface as the
-  stereo head. It fits any camera tripod or stand. Stick 4 rubber feet under the corners to use
-  it flat on a table.
+  stereo head. It fits any camera tripod or stand. Don't glue the nut in: it comes out for the
+  arm. Stick 4 rubber feet (at least 5 mm tall, to clear the GPS mast's screw head) under the
+  corners to use it flat on a table. A table is the steadier choice for noise tests.
 - **Arm:** `arm_adapter` clamps over the PAROL6's Pneumatic_gripper_holder block exactly like the
   marker-cube cap (two M3 through-bolts in the block's existing lower holes; same block values,
   **measure the printed holder**). It carries a 70 mm disc with a captive 1/4"-20 hex bolt whose
-  thread points away from the wrist. Thread the plate on, then fit two M3 screws through the
-  plate's arc slots into heat-set inserts in the disc. The slots allow ±12° of turn so the plate
-  can be squared up after threading. The plate is perpendicular to the tool axis, with the mount
-  on the axis.
+  thread points away from the wrist. The plate is perpendicular to the tool axis, with the mount
+  on the axis. The two M3 lock screws stop it turning and do most of the clamping; the centre bolt
+  centres it, stops it rocking (both M3 are on the same side of the axis) and is the backup.
+  Assembly:
+  1. Put the 1/4"-20 bolt in the adapter's hex pocket **first**: the gripper block covers its head.
+  2. Clamp the adapter onto the holder block with the two M3 through-bolts.
+  3. Take the nut out of the plate's hex pocket. Slide the plate over the bolt and square it up.
+  4. Fit the two M3 screws through the arc slots (±12° of turn) into the disc's inserts.
+  5. Put the 1/4" washer on top of the plate's boss and tighten the nut down onto it.
+
+  Don't thread the plate onto the bolt with the nut in its pocket: it would come tight at a random
+  angle, usually outside the slots' ±12°.
 
 ### 2.3 Printing
 
@@ -125,6 +134,7 @@ lever arm the arm tests start from.
 |---|---|---|
 | 1 | 1/4"-20 hex nut (7/16" AF) | Plate mount |
 | 1 | 1/4"-20 x 1" hex-head bolt | Arm adapter stud |
+| 1 | 1/4" washer, at least 5/8" (16 mm) OD | Arm mount: covers the plate's hex pocket, under the nut |
 | 2 | M3 x 50 / M3 x 60 + 2 M3 nuts | Adapter clamp (as for the marker cube) |
 | 2 | M3 x 10 + 2 M3 heat-set inserts | Rotation lock |
 | 4 | M3 x 20 self-tapping (or M3 + inserts) | Nucleo standoffs |

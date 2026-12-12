@@ -37,7 +37,7 @@ boss_d    = 22;
 bolt_d    = 6.8;
 lock_r    = 28;      // radius of the two M3 lock screws (arm adapter)
 lock_ang  = 64;      // their angles from +x: +lock_ang and -lock_ang
-lock_slot = 12;      // +/- degrees of slot travel (the plate turns when threaded on)
+lock_slot = 12;      // +/- degrees of slot travel (to square the plate up)
 
 /* [Boards (from vendor CAD)] */
 // NUCLEO-H753ZI (MB1364): 133.34 x 70 x 1.6 mm.  Mounting holes from ST's STEP model: one in each
