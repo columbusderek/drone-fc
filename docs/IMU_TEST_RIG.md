@@ -83,7 +83,7 @@ Each board has its name engraved beside it on the plate (v0.3, [sensor_plate_lab
 |---|---|---|
 | Plate | 152 x 194 x 5 mm | Origin = 1/4"-20 mount point |
 | NUCLEO-H753ZI | Rear half, long side across the plate, ST-LINK USB end to the left (engraved) | 4 x 15 mm standoffs at its corner holes (2 mm in from each edge; parts and pin tails reach 8.4 mm under the board), M3 self-tapping. CN11 runs along the rear edge, CN12 along the front |
-| IMU (Grove BMI088) | Front, centre line: the **chip** is 36 mm ahead of the mount axis | Separate printed carrier with its origin at the chip. The board drops chip-up into a 1 mm pocket shaped like its outline and three tabs, so it only fits one way (X arrow forward); 3 x M2 through the tabs. A relief under the INT pads with an exit slot to the rear takes the INT3/INT1 wires. Carrier held by 2 x M3 from below, spaced so it fits one way only |
+| IMU (Grove BMI088) | Front, centre line: the **chip** is 36 mm ahead of the mount axis | Separate printed carrier with its origin at the chip. The board screws chip-up onto three 10 mm standoffs (3 x M2 through its tabs, X arrow forward), leaving 10 mm of open room under it for wires soldered to the back pads. Two cable-tie anchors in the base take the pull off the joints. Carrier held by 2 x M3 from below, engraved arrow to the front edge |
 | BMP58x (Adafruit) | Front right | 2 x M2.5 on the plate; open-cell foam over it |
 | Bus board | Between the Nucleo's front edge and the receiver, beside CN12's I2C pins | 2 x M3 on 5 mm standoffs |
 | FS-iA6B receiver | Front left, pin-header end to the rear, antennas forward | Printed cradle (side walls only; both ends open for the plugs and the antennas) + a cable tie through two slots |
@@ -92,8 +92,8 @@ Each board has its name engraved beside it on the plate (v0.3, [sensor_plate_lab
 | Engraved arrow "X FWD" | Front edge | Defines the plate's +x = drone body +x |
 
 Axes: plate +x forward, +y left, +z up. Body FRD is x_body = +x, y_body = −y, z_body = −z.
-D2 calibrates the exact IMU-to-plate rotation anyway; the pocket only makes it start close (< 1°).
-The chip sits 36 mm ahead of the mount axis and ~11 mm above the plate's bottom face; that is the
+D2 calibrates the exact IMU-to-plate rotation anyway; the screw holes only make it start close (about 1°). Once calibrated, don't loosen the board: that needs a new calibration.
+The chip sits 36 mm ahead of the mount axis and ~22 mm above the plate's bottom face; that is the
 lever arm the arm tests start from.
 
 ### 2.2 Mounting
@@ -140,7 +140,7 @@ lever arm the arm tests start from.
 | 4 | M3 x 20 self-tapping (or M3 + inserts) | Nucleo standoffs |
 | 3 | M3 x 6 | IMU carrier (2), mast (1) |
 | 2 | M3 x 8 self-tapping | Bus board |
-| 3 | M2 x 6 self-tapping | Grove board in its carrier |
+| 3 | M2 x 6 self-tapping | Grove board on its standoffs (M2 x 8 also fits) |
 | 2 | M2.5 x 6 self-tapping | Baro board |
 | 1 | Nylon tie or hook-and-loop strap + thin double-sided foam tape | GPS module (M1.4 x 4 screws optional) |
 | 1 | Stripboard ~25 x 30 mm + 20 male header pins | Bus board (3V3, 5V, GND, SCL, SDA) |
@@ -226,8 +226,13 @@ not, feed the Nucleo's 5V_EXT (CN11-6, JP2 on EXT) from a 5 V supply.
 
 Wiring rules:
 
-- Jumpers to the IMU no longer than 10 cm. Solder 30 AWG wires to INT3 and INT1 before the board
-  goes into its carrier (the pads face down), and twist them along the Grove cable.
+- Jumpers to the IMU no longer than 10 cm. Solder all wires before the board goes
+  onto its standoffs (the pads face down), and twist the INT wires along the others.
+- Back pads of the Grove board (Eagle file). Chip end: INT1, INT2, INT3, INT4, labelled. Plug
+  end, from the INT1 edge to the INT4 edge: GND, VCC, SDA, SCL. Check each plug-end pad against
+  the matching plug pin with a meter before soldering.
+- IMU carrier: thread both cable ties through the base before screwing it to the plate, screw the
+  board down, then tighten the ties over the wires with a little slack up to the pads.
 - Every bundle tied down at the slots, so nothing moves when the arm turns.
 - Start SPI4 at 1.9 MHz (/64) on flying leads and step up to 7.5 MHz only if the error counters
   stay at zero.

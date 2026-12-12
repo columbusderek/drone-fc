@@ -89,8 +89,10 @@ gps_pad_l = 42; gps_pad_w = 34;    // pad under the module (x, y)
 gps_post_h = 3;                    // clears parts under the GPS board
 
 /* [IMU carrier] */
-carrier_t = 4;        // floor under the board
-pocket_d = 1.0;       // board edges sit in a pocket: sets the IMU yaw to the plate edges
+carrier_t = 5;        // base thickness
+imu_standoff_h = 10;  // free room under the Grove board for soldered wires
+imu_post_d1 = 8; imu_post_d2 = 5;    // standoff diameter at the base / under the board
+carrier_ties = [-31, -3];            // cable-tie anchors, y in the carrier frame
 fit = 0.2;
 
 /* [Labels] */
@@ -175,32 +177,38 @@ module plate() {
 }
 
 // ---------------------------------------------------------------- IMU carrier
-// Rigid printed block, origin at the BMI088 chip.  The Grove board drops chip-up into a 1 mm
-// pocket shaped like its outline and tabs (two tabs at the connector end, one at the chip end),
-// so it only goes in one way, X arrow forward; 3 x M2 through its tabs.  The INT1-INT4 pads on
-// the back sit over a relief with an exit slot to the rear for the INT3/INT1 wires (solder them
-// on before fitting the board).  Two M3 screws from under the plate hold the carrier; their
-// spacing is asymmetric, so the carrier also fits one way only.
+// Origin at the BMI088 chip.  v0.4: an open base with three screw standoffs, so wires can be
+// soldered to the pads on the back of the Grove board (INT1-INT4 at the chip end, the four
+// signal pads at the connector end) with imu_standoff_h of free room under it, open on all
+// sides.  Chip up, X arrow forward; 3 x M2 self-tap down through the tabs into the standoffs.
+// Two cable-tie anchors in the base take the pull off the solder joints: fit the ties through
+// the base BEFORE screwing it to the plate.  Two M3 screws from under the plate hold it.
 module grove_shape() {   // 2D, carrier frame
     translate([-grove_y1, grove_x0 - grove_chip[0]]) square([grove_y1 - grove_y0, grove_x1 - grove_x0]);
     for (h = grove_holes) translate(g2c(h)) circle(r = grove_tab_r);
 }
+module imu_posts() {
+    for (h = grove_holes) translate(concat(g2c(h), carrier_t)) cylinder(d1 = imu_post_d1, d2 = imu_post_d2, h = imu_standoff_h);
+}
 module imu_carrier() {
-    m = 2.6;                                  // wall around the pocket
+    m = 2.6;                                  // base margin around the board
     xa = -grove_y1 - grove_tab_r - m; xb = -grove_y0 + grove_tab_r + m;
     ya = grove_x0 - grove_chip[0] - m;        yb = grove_holes[2][0] - grove_chip[0] + grove_tab_r + m;
-    relief_y = [g2c(grove_int[0])[1] - 3.6, g2c(grove_int[0])[1] + 3.0];
     difference() {
-        translate([xa, ya, 0]) cube([xb - xa, yb - ya, carrier_t + pocket_d]);
-        translate([0, 0, carrier_t]) linear_extrude(5) offset(delta = fit) grove_shape();
-        for (h = grove_holes) translate(concat(g2c(h), 1)) cylinder(d = imu_hole_d, h = 10);
-        // relief under the INT pads (keeps a boss round the chip-end tab screw), exit slot to the rear
-        difference() {
-            translate([-9, relief_y[0], carrier_t - 2]) cube([18, relief_y[1] - relief_y[0], 5]);
-            translate(concat(g2c(grove_holes[2]), 0)) cylinder(r = 2.6, h = 20);
+        union() {
+            rounded_rect(xa, xb, ya, yb, 3, carrier_t);
+            imu_posts();
         }
-        translate([xa - 1, relief_y[0] + 0.6, carrier_t - 2]) cube([-xa - 8, relief_y[1] - relief_y[0] - 1.2, 10]);
-        for (p = carrier_screws) translate(concat(p, -1)) cylinder(d = 2.8, h = carrier_t - 0.5);   // M3 self-tap from below
+        // M2 pilots, blind, 8 mm deep
+        for (h = grove_holes) translate(concat(g2c(h), carrier_t + imu_standoff_h - 8)) cylinder(d = imu_hole_d, h = 9);
+        for (p = carrier_screws) translate(concat(p, -1)) cylinder(d = 2.8, h = carrier_t + 2);   // M3 self-tap from below
+        // cable-tie anchors: two slots joined by a groove in the underside
+        for (y = carrier_ties) {
+            for (s = [-1, 1]) translate([s * 6 - 1, y - 2, -1]) cube([2, 4, carrier_t + 2]);
+            translate([-7, y - 2, -1]) cube([14, 4, 2.6]);
+        }
+        // arrow to the plate's front edge (+x)
+        translate([7, -13, carrier_t - 0.6]) linear_extrude(1) polygon([[-3, -1.2], [1, -1.2], [1, -3], [5, 0], [1, 3], [1, 1.2], [-3, 1.2]]);
     }
 }
 
@@ -267,7 +275,7 @@ module assembly_tags() {
     zr = plate_t + rx_h + 0.2;
     tag(rx_c[0], rx_c[1] + 5, zr, "RECEIVER", 4.5); tag(rx_c[0], rx_c[1] - 2, zr, "FS-iA6B", 4);
     tag(rx_c[0], rx_c[1] - 9, zr, "< pins    antennas >", 3);
-    zi = plate_t + carrier_t + imu_t + 0.2;
+    zi = plate_t + carrier_t + imu_standoff_h + imu_t + 0.2;
     tag(imu_c[0] - 3, imu_c[1] - 12, zi, "IMU BMI088", 4, 90); tag(imu_c[0] + 4, imu_c[1] - 12, zi, "< Grove plug", 3, 90);
     tag(baro_c[0], baro_c[1] + 5, plate_t + 1.8, "BARO", 4); tag(baro_c[0], baro_c[1] - 1, plate_t + 1.8, "BMP581", 3.4);
     zg = plate_t + 1 + mast_h + 3 + gps_post_h + gps_h + 0.2;
@@ -280,7 +288,7 @@ module assembly() {
     ghost("#2f7d32") translate([nuc_x0, -nuc_l/2, plate_t + nuc_standoff_h]) cube([nuc_w, nuc_l, nuc_t]);
     ghost("#444") translate([nuc_x0 + 3, -nuc_l/2, plate_t + nuc_standoff_h - 3]) cube([nuc_w - 6, nuc_l, 3]);  // morpho tails (indicative)
     // IMU carrier + board
-    translate(concat(imu_c, plate_t)) { color("#d9622b") imu_carrier(); ghost("#1565c0") translate([0, 0, carrier_t]) linear_extrude(imu_t) grove_shape(); }
+    translate(concat(imu_c, plate_t)) { color("#d9622b") imu_carrier(); ghost("#1565c0") translate([0, 0, carrier_t + imu_standoff_h]) linear_extrude(imu_t) grove_shape(); }
     // bus board
     ghost("#827717") translate([bus_c[0] - bus_w/2, bus_c[1] - bus_l/2, plate_t + bus_standoff_h]) cube([bus_w, bus_l, 1.6]);
     // baro board
