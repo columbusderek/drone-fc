@@ -3,6 +3,7 @@
 # builds and is unit-tested on the PC, and the STM32 board code supplies the real buses.
 add_library(fc_drivers STATIC
   src/bmi088.cpp
+  src/bmp581.cpp
   src/ibus.cpp
 )
 target_include_directories(fc_drivers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

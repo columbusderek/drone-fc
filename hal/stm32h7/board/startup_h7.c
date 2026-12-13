@@ -60,6 +60,7 @@ WEAK_IRQ(DebugMon_Handler);
 WEAK_IRQ(PendSV_Handler);
 WEAK_IRQ(SysTick_Handler);
 WEAK_IRQ(TIM6_DAC_IRQHandler);
+WEAK_IRQ(EXTI3_IRQHandler);
 WEAK_IRQ(EXTI9_5_IRQHandler);
 WEAK_IRQ(USART3_IRQHandler);
 WEAK_IRQ(USART6_IRQHandler);
@@ -89,6 +90,7 @@ __attribute__((section(".isr_vector"), used)) const vector_t g_vectors[VECTORS] 
     [14] = PendSV_Handler,
     [15] = SysTick_Handler,
     [IRQ(TIM6_DAC_IRQn)] = TIM6_DAC_IRQHandler,
+    [IRQ(EXTI3_IRQn)] = EXTI3_IRQHandler,
     [IRQ(EXTI9_5_IRQn)] = EXTI9_5_IRQHandler,
     [IRQ(USART3_IRQn)] = USART3_IRQHandler,
     [IRQ(USART6_IRQn)] = USART6_IRQHandler,

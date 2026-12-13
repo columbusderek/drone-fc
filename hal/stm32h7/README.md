@@ -42,6 +42,12 @@ Wiring: `docs/IMU_TEST_RIG.md` §3. Flash `fc_d1.bin` the same way as D0.
   6-byte read, so gyro 2 kHz + accel 500 Hz fits in 500 µs), then runs `FlightController::step()`.
 - **Tick:** gyro data-ready on INT3 → PE7 (EXTI7). If no edges arrive within 50 ms of init
   (INT3 not soldered yet) TIM6 ticks at 2 kHz instead; the log says which.
+- **BMP581 (Adafruit, SPI4 PE2/PE4/PE5/PE6, 1.875 MHz):** 50 Hz, 16x oversampling. Data-ready on
+  INT → PE3 (EXTI3) reads it in an interrupt one level below the IMU's, so it cannot delay a gyro
+  read. Init is retried every 2 s until it answers, and again if the sensor is lost. Not connected:
+  `bmp581: no answer (retrying) spi_err=0`. Connected, one more line a second: samples, pressure
+  mean~standard deviation (Pa; 12 Pa is about 1 m), height since start, temperature. "no pulses on
+  PE3" there means SPI works but the INT wire does not. Logged only; the controller does not use it.
 - **i-BUS** on USART6 RX (PC7), 115200, parsed byte by byte in the interrupt (`drv::IbusParser`).
 - **No motors:** the controller's motor commands go to a variable. A real radio can arm the
   controller logic, but no pin drives an ESC.
@@ -76,7 +82,7 @@ Found on the first hardware run (2026-12-13):
 |---|---|---|
 | `clock_h7.cpp` | `hal::Clock` | TIM5 free-running 1 MHz (32-bit) + DWT cycle counter for profiling (done in `board/`) |
 | `imu_bmi088.cpp` | `hal::Imu` | BMI088 on SPI1 + DMA, gyro data-ready EXTI drives the 2 kHz loop |
-| `baro_bmp581.cpp` | `hal::Baro` | BMP581 on SPI2 |
+| `baro_bmp581.cpp` | `hal::Baro` | BMP581 on SPI4 (driver: `drv::Bmp581`) |
 | `gps_ublox.cpp` | `hal::Gps` | u-blox M10, UBX on a UART (230400), compass on I2C |
 | `rc_ibus.cpp` | `hal::RcReceiver` | FS-iA6B i-BUS, UART RX + DMA, checksum check |
 | `dshot.cpp` | `hal::MotorOutput` | DShot600 from timer + DMA bursts, bidirectional (GCR telemetry → RPM) |

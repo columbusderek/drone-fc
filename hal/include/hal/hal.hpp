@@ -40,7 +40,7 @@ struct BaroSample {
     uint32_t t_us = 0;
 };
 
-// BMP581 on SPI2.
+// BMP581 on SPI4.
 class Baro {
 public:
     virtual ~Baro() = default;

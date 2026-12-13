@@ -1,6 +1,8 @@
 #include <cstring>
+#include <initializer_list>
 
 #include "drv/bmi088.hpp"
+#include "drv/bmp581.hpp"
 #include "drv/ibus.hpp"
 #include "test.hpp"
 
@@ -229,4 +231,78 @@ TEST(drivers, bmi088_temperature) {
     CHECK_NEAR(Bmi088::temp_c(t39), 39.0f, 1e-6);
     CHECK_NEAR(Bmi088::temp_c(tneg), 22.875f, 1e-6);
     CHECK_NEAR(Bmi088::temp_c(thalf), 23.125f, 1e-6);
+}
+
+// --- BMP581 ------------------------------------------------------------------------------
+
+namespace {
+
+struct Baro581 : FakeBus {  // a healthy chip, just after its reset
+    Baro581() {
+        regs[Bmp581::Reg::kChipId] = Bmp581::kChipIdValue;
+        regs[Bmp581::Reg::kIntStatus] = 0x10;
+        regs[Bmp581::Reg::kStatus] = 0x02;
+        regs[Bmp581::Reg::kIntConfig] = 0x30;  // pad drive bits: must survive
+        regs[Bmp581::Reg::kOsrEff] = 0x80;
+    }
+};
+
+void put24(uint8_t* b, int32_t v) {
+    for (int i = 0; i < 3; ++i) b[i] = static_cast<uint8_t>((static_cast<uint32_t>(v) >> (8 * i)) & 0xFFu);
+}
+
+}  // namespace
+
+TEST(drivers, bmp581_init_sequence) {
+    Baro581 b;
+    CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::Ok);
+    CHECK(b.find_write(Bmp581::Reg::kCmd) == 0);  // reset first
+    CHECK(b.regs[Bmp581::Reg::kOsrConfig] == 0x60);  // pressure on, 16x / 1x
+    CHECK(b.regs[Bmp581::Reg::kIntConfig] == 0x3A);
+    CHECK(b.regs[Bmp581::Reg::kIntSource] == 0x01);
+    CHECK(b.regs[Bmp581::Reg::kOdrConfig] == 0xBD);  // deep standby off, 50 Hz, normal
+    // Configured in standby, started last.
+    CHECK(b.writes[1][0] == Bmp581::Reg::kOdrConfig);
+    CHECK(b.writes[1][1] == 0xBC);
+    CHECK(b.writes[b.n_writes - 1][0] == Bmp581::Reg::kOdrConfig);
+}
+
+TEST(drivers, bmp581_init_reports_faults) {
+    { Baro581 b; b.dead = true; CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::NoAnswer); }
+    for (int id : {0x00, 0xFF}) {  // nothing on the SPI wires
+        Baro581 b;
+        b.regs[Bmp581::Reg::kChipId] = static_cast<uint8_t>(id);
+        CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::NoAnswer);
+    }
+    { Baro581 b; b.regs[Bmp581::Reg::kChipId] = 0x60; CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::WrongId); }
+    { Baro581 b; b.regs[Bmp581::Reg::kIntStatus] = 0; CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::NotReady); }
+    { Baro581 b; b.regs[Bmp581::Reg::kStatus] = 0x06; CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::NotReady); }
+    { Baro581 b; b.readback_mask[Bmp581::Reg::kOsrConfig] = 0; CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::ConfigCheck); }
+    { Baro581 b; b.regs[Bmp581::Reg::kOsrEff] = 0; CHECK(Bmp581::init(b, &fake_delay) == Bmp581Status::OdrInvalid); }
+}
+
+TEST(drivers, bmp581_decode) {
+    uint8_t raw[6];
+    hal::BaroSample s;
+    put24(raw, 25 * 65536 + 32768);  // 25.5 C
+    put24(raw + 3, 101325 * 64 + 16);  // 101325.25 Pa
+    CHECK(Bmp581::decode(raw, s));
+    CHECK_NEAR(s.temp_c, 25.5f, 1e-4);
+    CHECK_NEAR(s.pressure_pa, 101325.25f, 0.01);
+    put24(raw, -10 * 65536);
+    CHECK(Bmp581::decode(raw, s));
+    CHECK_NEAR(s.temp_c, -10.0f, 1e-4);
+    for (int fill : {0x00, 0xFF, 0x7F}) {  // wires off, wires off, no sample yet
+        std::memset(raw, fill, sizeof raw);
+        CHECK(!Bmp581::decode(raw, s));
+    }
+    CHECK_NEAR(s.temp_c, -10.0f, 1e-4);  // last good value kept
+}
+
+TEST(drivers, baro_height) {
+    CHECK_NEAR(baro_height_m(101325.0f), 0.0f, 0.01);
+    CHECK_NEAR(baro_height_m(89874.6f), 1000.0f, 1.0);  // ISA table
+    // Near the ground 12.01 Pa is one metre: less pressure = higher.
+    CHECK_NEAR(baro_height_m(101312.99f), 1.0f, 0.01);
+    CHECK_NEAR(baro_height_m(99000.0f, 99000.0f), 0.0f, 0.001);
 }

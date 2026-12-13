@@ -6,6 +6,10 @@
 // yet), TIM6 ticks the loop at the same 2 kHz instead and the banner says so. If the BMI088 does
 // not answer, init is retried every 2 s, so it can be plugged in with the board running.
 //
+// Baro: BMP581 on SPI4, 50 Hz. Its data-ready INT (PE3, EXTI3) reads the sample in an interrupt
+// below the IMU's priority, so it never delays a gyro read. Init is retried every 2 s, and after
+// the sensor stops giving valid samples. It is logged only: the controller does not use it yet.
+//
 // RC: FS-iA6B i-BUS on USART6 RX (PC7), 115200.
 //
 // Output: the controller's motor commands go to a variable. There is no motor or ESC output in
@@ -15,17 +19,21 @@
 //   imu  tick, period, latency (data-ready to step done), I2C errors, late ticks
 //   gyro mean and standard deviation per axis (deg/s), accel mean (m/s^2), temperature,
 //        estimator roll / pitch / yaw (deg), gyro calibration done
-//   rc   frames per second, channels 1-6, errors
+//   baro samples, mean~standard deviation of pressure (Pa), height since the first second (m),
+//        temperature, SPI errors, rejected samples
+//   rc   frames per second, channels, errors
 #include <cmath>
 #include <cstdint>
 
 #include "board_h7.hpp"
 #include "drv/bmi088.hpp"
+#include "drv/bmp581.hpp"
 #include "drv/ibus.hpp"
 #include "fc/flight_controller.hpp"
 #include "fc/loop_stats.hpp"
 #include "fc/text.hpp"
 #include "i2c_h7.hpp"
+#include "spi_h7.hpp"
 #include "stm32h7xx.h"
 
 namespace {
@@ -35,6 +43,7 @@ constexpr uint32_t kAccelDiv = 4;     // accel every 4th tick: 500 Hz (I2C time 
 constexpr uint32_t kTempDiv = 2000;   // temperature once a second, on a tick without an accel read
 constexpr uint32_t kTempPhase = 2;
 constexpr uint8_t kAccAddr = 0x19, kGyroAddr = 0x69;
+constexpr uint8_t kBaroIrqPrio = 2;   // below the IMU
 constexpr uint8_t kIrqPrio = 1;       // EXTI, I2C and USART6 share one level: no preemption
 
 board::ClockInfo g_clk;
@@ -214,6 +223,54 @@ void start_tick(uint32_t start) {
     }
 }
 
+// --- barometer ------------------------------------------------------------------------------
+//
+// SPI4 belongs to the background loop until baro_irq(true), then to the EXTI3 interrupt.
+
+board::Spi4Bus g_baro_bus;
+
+struct BaroSums {
+    uint32_t n = 0, bad = 0;
+    double p = 0, pp = 0, t = 0;  // p relative to kPRef, to keep the variance exact
+    static constexpr double kPRef = 100000.0;
+};
+BaroSums g_baro;
+
+bool baro_read() {
+    uint8_t raw[drv::Bmp581::kDataLen];
+    hal::BaroSample s;
+    if (!g_baro_bus.read(drv::Bmp581::Reg::kData, raw, sizeof raw) || !drv::Bmp581::decode(raw, s)) {
+        ++g_baro.bad;
+        return false;
+    }
+    const double p = static_cast<double>(s.pressure_pa) - BaroSums::kPRef;
+    ++g_baro.n;
+    g_baro.p += p;
+    g_baro.pp += p * p;
+    g_baro.t += static_cast<double>(s.temp_c);
+    return true;
+}
+
+void baro_int_init() {  // PE3 = BMP581 INT, rising edge, EXTI3 (GPIOE and SYSCFG clocks are on)
+    board::pin_input(GPIOE, 3u, board::Pull::Down);
+    SYSCFG->EXTICR[0] = (SYSCFG->EXTICR[0] & ~SYSCFG_EXTICR1_EXTI3) | SYSCFG_EXTICR1_EXTI3_PE;
+    EXTI->RTSR1 |= EXTI_RTSR1_TR3;
+    EXTI_D1->IMR1 |= EXTI_IMR1_IM3;
+    NVIC_SetPriority(EXTI3_IRQn, kBaroIrqPrio);
+}
+
+void baro_irq(bool on) {
+    if (on) {
+        EXTI_D1->PR1 = EXTI_PR1_PR3;
+        NVIC_ClearPendingIRQ(EXTI3_IRQn);
+        NVIC_EnableIRQ(EXTI3_IRQn);
+    } else {
+        NVIC_DisableIRQ(EXTI3_IRQn);
+        __DSB();
+        __ISB();
+    }
+}
+
 // --- peripherals ----------------------------------------------------------------------------
 
 void drdy_init() {  // PE7 = BMI088 INT3, rising edge, EXTI7
@@ -387,6 +444,62 @@ bool imu_try_init() {
     return st == drv::Bmi088Status::Ok;
 }
 
+bool g_baro_ok = false;
+
+void baro_try_init() {  // interrupt off
+    static int last = -1;
+    const drv::Bmp581Status st = drv::Bmp581::init(g_baro_bus, &board::delay_ms);
+    g_baro_ok = st == drv::Bmp581Status::Ok;
+    if (static_cast<int>(st) != last) {  // say it once, not every retry
+        last = static_cast<int>(st);
+        fc::Text<80> t;
+        t.str("bmp581: ").str(drv::to_string(st)).str(g_baro_ok ? "" : " (retrying)");
+        t.str(" spi_err=").u32(g_baro_bus.errors()).ch('\n');
+        board::log_write(t.c_str());
+    }
+    if (g_baro_ok) {
+        g_baro = BaroSums{};
+        baro_irq(true);
+    }
+}
+
+// Once a second. No samples through the interrupt: read once directly, which tells a missing INT
+// wire (values still good) from a lost sensor (set it up again).
+void log_baro() {
+    if (!g_baro_ok) return;
+    static bool have_ref = false;
+    static float ref_pa = 0.0f;
+    baro_irq(false);
+    const bool polled = g_baro.n == 0;
+    if (polled && !baro_read()) {
+        g_baro_ok = false;
+        log_line("  baro lost, starting it again\n");
+        return;
+    }
+    const BaroSums b = g_baro;
+    g_baro = BaroSums{};
+    baro_irq(true);
+
+    const double n = static_cast<double>(b.n);
+    const double mean = b.p / n;
+    double var = b.pp / n - mean * mean;
+    if (var < 0.0) var = 0.0;
+    const double pa = mean + BaroSums::kPRef;
+    if (!have_ref) {
+        have_ref = true;
+        ref_pa = static_cast<float>(pa);
+    }
+    fc::Text<160> t;
+    t.str("  baro ").u32(b.n).str("/s Pa ").fixed(static_cast<int32_t>(pa * 100.0), 2);
+    t.ch('~').fixed(static_cast<int32_t>(std::sqrt(var) * 100.0), 2);
+    t.str(" h=").fixed(static_cast<int32_t>(drv::baro_height_m(static_cast<float>(pa), ref_pa) * 1000.0f), 3);
+    t.str("m T=").fixed(static_cast<int32_t>(b.t / n * 100.0), 2);
+    t.str(" err=").u32(g_baro_bus.errors()).str(" bad=").u32(b.bad);
+    if (polled) t.str(" (no pulses on PE3: INT not wired?)");
+    t.ch('\n');
+    log_line(t.c_str());
+}
+
 void log_rc_only(uint32_t seconds, uint32_t rc_frames) {
     fc::RcFrame f;
     __disable_irq();
@@ -407,6 +520,12 @@ extern "C" void EXTI9_5_IRQHandler() {
         ++g_drdy_edges;
         if (g_source == TickSource::Drdy) tick();
     }
+    __DSB();
+}
+
+extern "C" void EXTI3_IRQHandler() {
+    EXTI_D1->PR1 = EXTI_PR1_PR3;
+    (void)baro_read();
     __DSB();
 }
 
@@ -447,7 +566,7 @@ int main() {
     board::leds_init();
     g_time.init(g_clk);
     board::log_init(g_clk, 115200u);
-    log_line("\ndrone-fc D1 bench (NUCLEO-H753ZI): BMI088 on I2C1, i-BUS on USART6, no motors\n");
+    log_line("\ndrone-fc D1 bench (NUCLEO-H753ZI): BMI088 on I2C1, BMP581 on SPI4, i-BUS on USART6, no motors\n");
 
     fc::FcConfig cfg;
     g_fc.init(cfg, &now_us);
@@ -459,13 +578,20 @@ int main() {
     rc_range_reset();
     ibus_init();
     drdy_init();
+    g_baro_bus.init();
+    baro_int_init();
 
     bool imu_ok = false, burst_done = false;
     uint32_t last_try = now_us() - 2000000u;
+    uint32_t last_baro_try = last_try;
     uint32_t last_rc_log = now_us();
     uint32_t seen = g_pub_seq, seconds = 0, last_frames = 0;
     for (;;) {
         const uint32_t now = now_us();
+        if (!g_baro_ok && now - last_baro_try >= 2000000u) {
+            last_baro_try = now;
+            baro_try_init();
+        }
         if (!imu_ok) {
             if (now - last_try >= 2000000u) {
                 last_try = now;
@@ -486,6 +612,7 @@ int main() {
                 ++seconds;
                 const uint32_t fr = g_ibus.frames();
                 log_rc_only(seconds, fr - last_frames);
+                log_baro();
                 last_frames = fr;
                 board::led_green(seconds & 1u);
             }
@@ -506,6 +633,7 @@ int main() {
         board::led_green(seconds & 1u);
         board::led_red(p.w.overruns != 0 || p.late != 0);
         log_snapshot(p, seconds, fr - last_frames);
+        log_baro();
         last_frames = fr;
     }
 }
