@@ -4,6 +4,8 @@
 #include "drv/bmi088.hpp"
 #include "drv/bmp581.hpp"
 #include "drv/ibus.hpp"
+#include "drv/ist83xx.hpp"
+#include "drv/ublox.hpp"
 #include "test.hpp"
 
 using namespace drv;
@@ -305,4 +307,225 @@ TEST(drivers, baro_height) {
     // Near the ground 12.01 Pa is one metre: less pressure = higher.
     CHECK_NEAR(baro_height_m(101312.99f), 1.0f, 0.01);
     CHECK_NEAR(baro_height_m(99000.0f, 99000.0f), 0.0f, 0.001);
+}
+
+// --- u-blox GPS --------------------------------------------------------------------------
+
+namespace {
+
+void put32(uint8_t* b, uint32_t v) {
+    for (int i = 0; i < 4; ++i) b[i] = static_cast<uint8_t>(v >> (8 * i));
+}
+
+void make_pvt(uint8_t p[92]) {
+    std::memset(p, 0, 92);
+    p[20] = 3;
+    p[21] = 0x01;
+    p[23] = 14;
+    put32(p + 24, static_cast<uint32_t>(-1234567890));  // -123.456789 deg lon
+    put32(p + 28, 456789012u);                           // 45.6789012 deg lat
+    put32(p + 32, 999000u);                              // ellipsoid height: not the one used
+    put32(p + 36, 123456u);                              // 123.456 m MSL
+    put32(p + 40, 1500u);
+    put32(p + 44, 2500u);
+    put32(p + 48, 1000u);
+    put32(p + 52, static_cast<uint32_t>(-2000));
+    put32(p + 56, 300u);
+}
+
+// A module that only hears and speaks at its own baud rate.
+struct FakeGps : GpsPort {
+    Ublox* gps = nullptr;
+    uint32_t module_baud, host_baud = 0, t = 0;
+    bool alive = true, refuse = false, configured = false;
+    uint8_t last[128] = {};
+    size_t last_len = 0;
+    UbxParser rx;
+    explicit FakeGps(uint32_t baud) : module_baud(baud) {}
+    void set_baud(uint32_t b) override { host_baud = b; }
+    void send(uint8_t cls, uint8_t id, const uint8_t* p, size_t n) {
+        uint8_t f[128];
+        const size_t len = ubx_frame(f, sizeof f, cls, id, p, n);
+        for (size_t i = 0; i < len; ++i)
+            gps->feed(host_baud == module_baud ? f[i] : static_cast<uint8_t>(f[i] * 37u + 11u), t);
+    }
+    void write(const uint8_t* d, size_t n) override {
+        std::memcpy(last, d, n);
+        last_len = n;
+        if (!alive || host_baud != module_baud) return;
+        for (size_t i = 0; i < n; ++i) {
+            if (!rx.feed(d[i]) || rx.cls() != 0x06 || rx.id() != 0x8A) continue;
+            const uint8_t ack[2] = {0x06, 0x8A};
+            send(0x05, refuse ? 0x00 : 0x01, ack, 2);
+            if (refuse) return;
+            const uint8_t* p = rx.payload();
+            if (p[4] == 0x01 && p[6] == 0x52) module_baud = p[8] | (p[9] << 8) | (p[10] << 16);
+            else configured = true;
+        }
+    }
+    void run(uint32_t ms) {  // 5 fixes a second once configured
+        for (uint32_t i = 0; i < ms; ++i, t += 1000) {
+            gps->poll(t);
+            if (alive && configured && (t / 1000) % 200 == 0) {
+                uint8_t p[92];
+                make_pvt(p);
+                send(0x01, 0x07, p, sizeof p);
+            }
+        }
+    }
+};
+
+}  // namespace
+
+TEST(drivers, ubx_known_frame) {
+    // UBX-CFG-RATE poll: the checksum is a published example (B5 62 06 08 00 00 0E 30).
+    uint8_t f[8];
+    CHECK(ubx_frame(f, sizeof f, 0x06, 0x08, nullptr, 0) == 8);
+    CHECK(f[6] == 0x0E && f[7] == 0x30);
+}
+
+TEST(drivers, ubx_parser_skips_nmea_and_bad_frames) {
+    uint8_t p[92], f[100];
+    make_pvt(p);
+    const size_t n = ubx_frame(f, sizeof f, 0x01, 0x07, p, sizeof p);
+    UbxParser u;
+    int good = 0;
+    for (const char* c = "$GNGGA,,,,,,0,00,99.99*7B\r\n"; *c; ++c) good += u.feed(static_cast<uint8_t>(*c));
+    f[30] ^= 1;
+    for (size_t i = 0; i < n; ++i) good += u.feed(f[i]);
+    CHECK(good == 0);
+    CHECK(u.checksum_errors() == 1);
+    f[30] ^= 1;
+    u.feed(0xB5);  // a stray first sync byte right before the real frame
+    for (size_t i = 0; i < n; ++i) good += u.feed(f[i]);
+    CHECK(good == 1);
+    for (int b : {0xB5, 0x62, 0x01, 0x35, 0xFF, 0xFF}) u.feed(static_cast<uint8_t>(b));  // absurd length: no hang
+    for (size_t i = 0; i < n; ++i) good += u.feed(f[i]);
+    CHECK(good == 2);
+}
+
+TEST(drivers, ubx_decodes_pvt) {
+    uint8_t p[92];
+    make_pvt(p);
+    hal::GpsFix g;
+    CHECK(ubx_decode_pvt(p, sizeof p, g));
+    CHECK(g.fix_type == 3 && g.num_sv == 14);
+    CHECK_NEAR(g.lat_deg, 45.6789012, 1e-9);
+    CHECK_NEAR(g.lon_deg, -123.456789, 1e-9);
+    CHECK_NEAR(g.alt_msl_m, 123.456f, 1e-3);
+    CHECK_NEAR(g.h_acc_m, 1.5f, 1e-6);
+    CHECK_NEAR(g.v_acc_m, 2.5f, 1e-6);
+    CHECK_NEAR(g.vel_ned[0], 1.0f, 1e-6);
+    CHECK_NEAR(g.vel_ned[1], -2.0f, 1e-6);
+    CHECK_NEAR(g.vel_ned[2], 0.3f, 1e-6);
+    p[21] = 0;  // the module does not trust this fix
+    CHECK(ubx_decode_pvt(p, sizeof p, g));
+    CHECK(g.fix_type == 0);
+    CHECK(!ubx_decode_pvt(p, 84, g));
+}
+
+TEST(drivers, ublox_configures_at_default_baud) {
+    FakeGps m(115200);
+    Ublox g(m);
+    m.gps = &g;
+    m.run(1100);
+    CHECK(g.state() == Ublox::State::Running);
+    CHECK(g.found_baud() == 115200);
+    CHECK(g.fixes() >= 5);
+    CHECK(g.fix().num_sv == 14);
+    CHECK(m.last_len == 8 + 4 + 5 + 5 + 5 + 6 + 5);
+}
+
+TEST(drivers, ublox_finds_other_bauds_and_moves_them) {
+    for (uint32_t baud : {38400u, 230400u, 9600u}) {
+        FakeGps m(baud);
+        Ublox g(m);
+        m.gps = &g;
+        m.run(4000);
+        CHECK(g.state() == Ublox::State::Running);
+        CHECK(m.module_baud == 115200 && m.host_baud == 115200);
+        CHECK(g.fixes() > 0);
+    }
+}
+
+TEST(drivers, ublox_recovers_after_power_loss) {
+    FakeGps m(115200);
+    Ublox g(m);
+    m.gps = &g;
+    m.run(1000);
+    m.alive = false;
+    m.run(5000);
+    CHECK(g.state() == Ublox::State::Searching);
+    CHECK(g.restarts() == 1);
+    const uint32_t before = g.fixes();
+    m.alive = true;
+    m.configured = false;  // its RAM settings are gone
+    m.run(5000);
+    CHECK(g.state() == Ublox::State::Running);
+    CHECK(g.fixes() > before);
+}
+
+TEST(drivers, ublox_counts_refused_config) {
+    FakeGps m(115200);
+    m.refuse = true;
+    Ublox g(m);
+    m.gps = &g;
+    m.run(1000);
+    CHECK(g.state() == Ublox::State::Searching);
+    CHECK(g.refused() >= 1);
+}
+
+// --- IST8308 / IST8310 -------------------------------------------------------------------
+
+namespace {
+struct FakeMag : FakeBus {
+    uint8_t reset_reg;
+    FakeMag(uint8_t id, uint8_t rst) : reset_reg(rst) { regs[0] = id; readback_mask[rst] = 0; }  // reset bit self-clears
+};
+}  // namespace
+
+TEST(drivers, ist83xx_identify_and_init) {
+    FakeMag a(0x08, 0x32);
+    a.regs[0x31] = 0x09;  // bits that must be cleared
+    Ist83xx m;
+    CHECK(Ist83xx::identify(a) == Ist83xx::Model::Ist8308);
+    CHECK(m.init(a, Ist83xx::Model::Ist8308, &fake_delay) == Ist83xx::Status::Ok);
+    CHECK(a.find_write(0x32) == 0);
+    CHECK(a.regs[0x31] == 0x06);
+    CHECK(a.regs[0x34] == 0x01);
+    CHECK(a.regs[0x41] == 0x2D);
+    CHECK(!m.needs_trigger() && m.data_reg() == 0x10);
+
+    FakeMag b(0x10, 0x0B);
+    CHECK(Ist83xx::identify(b) == Ist83xx::Model::Ist8310);
+    CHECK(m.init(b, Ist83xx::Model::Ist8310, &fake_delay) == Ist83xx::Status::Ok);
+    CHECK(b.regs[0x0D] == 0x70);
+    CHECK(b.regs[0x41] == 0x24);
+    CHECK(b.regs[0x42] == 0xC0);
+    CHECK(m.needs_trigger() && m.data_reg() == 0x02);
+}
+
+TEST(drivers, ist83xx_faults) {
+    Ist83xx m;
+    { FakeMag a(0x08, 0x32); a.dead = true; CHECK(Ist83xx::identify(a) == Ist83xx::Model::None); }
+    { FakeMag a(0x55, 0x32); CHECK(Ist83xx::identify(a) == Ist83xx::Model::None); }
+    { FakeMag a(0x08, 0x32); a.readback_mask[0x32] = 0xFF;  // reset never finishes
+      CHECK(m.init(a, Ist83xx::Model::Ist8308, &fake_delay) == Ist83xx::Status::NotReady); }
+    { FakeMag a(0x08, 0x32); a.readback_mask[0x41] = 0;
+      CHECK(m.init(a, Ist83xx::Model::Ist8308, &fake_delay) == Ist83xx::Status::ConfigCheck); }
+    CHECK(m.model() == Ist83xx::Model::None);
+}
+
+TEST(drivers, ist83xx_decode) {
+    Ist83xx m;
+    fc::Vec3 g{9, 9, 9};
+    // x = +660 (0.5 G), y = -264 (-0.2 G), z = +528 (0.4 G up = -0.4 down).
+    uint8_t raw[7] = {0x00, 0x94, 0x02, 0xF8, 0xFE, 0x10, 0x02};
+    CHECK(!m.decode(raw, g));  // no new sample
+    CHECK_NEAR(g.x, 9.0f, 0);
+    raw[0] = 0x01;
+    CHECK(m.decode(raw, g));
+    CHECK_NEAR(g.x, 0.5f, 1e-5);
+    CHECK_NEAR(g.y, -0.2f, 1e-5);
+    CHECK_NEAR(g.z, -0.4f, 1e-5);
 }

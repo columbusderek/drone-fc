@@ -227,7 +227,7 @@ Stage 2 adds the bus board, BMP581 and GPS as in the full diagram above.
 | | INT1 pad (wire) | CN10-18 | PE8 | Accel data-ready, EXTI8 |
 | Holybro Micro M10 | 5V / GND | bus 5V / CN9-23 | — | Needs 4.7–5.2 V; ≤ 0.2 A |
 | (u-blox M10 + IST8308) | RX / TX | CN9-27 / CN9-25 | PD1 / PD0 | UART4; module default 115200 |
-| | SCL / SDA | bus SCL / bus SDA | PB8 / PB9 | Compass at 0x0C, on I2C1 with the Grove |
+| | SCL / SDA | bus SCL / bus SDA | PB8 / PB9 | Compass at 0x0C (IST8308) or 0x0E (IST8310), on I2C1 with the Grove; the firmware finds which |
 | | PPS (if tapped) | CN10-29 | PA0 | TIM5_CH1 capture. Not on the connector: a wire from the PPS LED's resistor, optional |
 | Adafruit BMP581 | Vin / GND | bus 3V3 / CN9-12 | — | 3Vo not connected |
 | | SCL/SCK, SDO, SDA/SDI | CN9-14, CN9-18, CN9-20 | PE2, PE5, PE6 | SPI4 |

@@ -48,6 +48,13 @@ Wiring: `docs/IMU_TEST_RIG.md` §3. Flash `fc_d1.bin` the same way as D0.
   `bmp581: no answer (retrying) spi_err=0`. Connected, one more line a second: samples, pressure
   mean~standard deviation (Pa; 12 Pa is about 1 m), height since start, temperature. "no pulses on
   PE3" there means SPI works but the INT wire does not. Logged only; the controller does not use it.
+- **GPS (u-blox M10, UART4 PD0/PD1):** `drv::Ublox` tries 115200 first, then the other usual
+  rates, sets up UBX NAV-PVT at 5 Hz (RAM only) and starts over if the fixes stop for 3 s.
+  `gps: silent` = nothing arrives; `bytes arrive but no answer` = its TX works, its RX wire does not.
+- **Compass (IST8308 at 0x0C or IST8310 at 0x0E, I2C1):** identified by chip id. Looked for only
+  until the IMU runs, so connect it and then reset. Axes on the module still to be checked.
+  Bus time: gyro + compass 477 us (measured with the accel chip as a stand-in: 50/s, 0 late samples
+  in 66 s), so it runs only in ticks that are not followed by the gyro's short 452 us interval.
 - **i-BUS** on USART6 RX (PC7), 115200, parsed byte by byte in the interrupt (`drv::IbusParser`).
 - **No motors:** the controller's motor commands go to a variable. A real radio can arm the
   controller logic, but no pin drives an ESC.
@@ -94,7 +101,7 @@ Barometer, first run (2026-12-13):
 | `clock_h7.cpp` | `hal::Clock` | TIM5 free-running 1 MHz (32-bit) + DWT cycle counter for profiling (done in `board/`) |
 | `imu_bmi088.cpp` | `hal::Imu` | BMI088 on SPI1 + DMA, gyro data-ready EXTI drives the 2 kHz loop |
 | `baro_bmp581.cpp` | `hal::Baro` | BMP581 on SPI4 (driver: `drv::Bmp581`) |
-| `gps_ublox.cpp` | `hal::Gps` | u-blox M10, UBX on a UART (230400), compass on I2C |
+| `gps_ublox.cpp` | `hal::Gps` | u-blox M10 (driver: `drv::Ublox`, 115200), compass on I2C (`drv::Ist83xx`) |
 | `rc_ibus.cpp` | `hal::RcReceiver` | FS-iA6B i-BUS, UART RX + DMA, checksum check |
 | `dshot.cpp` | `hal::MotorOutput` | DShot600 from timer + DMA bursts, bidirectional (GCR telemetry → RPM) |
 | `power_adc.cpp` | `hal::PowerMonitor` | ADC on the battery divider (+ ESC current pad if fitted) |

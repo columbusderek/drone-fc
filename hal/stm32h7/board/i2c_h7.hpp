@@ -32,6 +32,7 @@ public:
     bool write(uint8_t addr, uint8_t reg, uint8_t value);
 
     bool start_read(uint8_t addr, uint8_t reg, uint8_t* buf, size_t len, DoneFn done);
+    bool start_write(uint8_t addr, uint8_t reg, uint8_t value, DoneFn done);
     bool busy() const { return state_ != State::Idle; }
 
     // Disable and re-enable the peripheral (clears a stuck transfer). Not from an interrupt
@@ -46,13 +47,13 @@ public:
     void on_error();
 
 private:
-    enum class State : uint8_t { Idle, Addr, Data };
+    enum class State : uint8_t { Idle, Addr, Data, Write };
     bool wait(uint32_t mask, uint32_t timeout_us, uint32_t& isr);
     bool finish_blocking(bool ok);
     void finish_async(bool ok);
 
     volatile State state_ = State::Idle;
-    uint8_t addr_ = 0, reg_ = 0;
+    uint8_t addr_ = 0, reg_ = 0, value_ = 0;
     uint8_t* buf_ = nullptr;
     size_t len_ = 0, idx_ = 0;
     bool failed_ = false;

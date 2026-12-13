@@ -10,6 +10,12 @@
 // below the IMU's priority, so it never delays a gyro read. Init is retried every 2 s, and after
 // the sensor stops giving valid samples. It is logged only: the controller does not use it yet.
 //
+// GPS: u-blox M10 on UART4 (PD0/PD1), found and configured by drv::Ublox: 5 fixes a second.
+//
+// Compass: the GPS module's IST8308 or IST8310, on I2C1 with the IMU, ~50 Hz. Its read goes into
+// ticks that have neither an accel nor a temperature read and are followed by a full-length gyro
+// interval. It is looked for only until the IMU runs: connect it, then reset the board.
+//
 // RC: FS-iA6B i-BUS on USART6 RX (PC7), 115200.
 //
 // Output: the controller's motor commands go to a variable. There is no motor or ESC output in
@@ -21,6 +27,8 @@
 //        estimator roll / pitch / yaw (deg), gyro calibration done
 //   baro samples, mean~standard deviation of pressure (Pa), height since the first second (m),
 //        temperature, SPI errors, rejected samples
+//   mag  samples, mean field (uT, body FRD), its size, heading if level (not calibrated)
+//   gps  messages, fix type (0 none, 3 = 3D), satellites, position, accuracy, errors
 //   rc   frames per second, channels, errors
 #include <cmath>
 #include <cstdint>
@@ -30,12 +38,15 @@
 #include "drv/bmi088.hpp"
 #include "drv/bmp581.hpp"
 #include "drv/ibus.hpp"
+#include "drv/ist83xx.hpp"
+#include "drv/ublox.hpp"
 #include "fc/flight_controller.hpp"
 #include "fc/loop_stats.hpp"
 #include "fc/text.hpp"
 #include "i2c_h7.hpp"
 #include "spi_h7.hpp"
 #include "stm32h7xx.h"
+#include "uart_gps_h7.hpp"
 
 namespace {
 
@@ -44,7 +55,7 @@ constexpr uint32_t kAccelDiv = 4;     // accel every 4th tick: 500 Hz (I2C time 
 constexpr uint32_t kTempDiv = 2000;   // temperature once a second, on a tick without an accel read
 constexpr uint32_t kTempPhase = 2;
 constexpr uint8_t kAccAddr = 0x19, kGyroAddr = 0x69;
-constexpr uint8_t kBaroIrqPrio = 2;   // below the IMU
+constexpr uint8_t kSlowIrqPrio = 2;   // baro and GPS: below the IMU
 constexpr uint8_t kIrqPrio = 1;       // EXTI, I2C and USART6 share one level: no preemption
 
 board::ClockInfo g_clk;
@@ -65,6 +76,7 @@ volatile TickSource g_source = TickSource::None;
 // Per-tick state (interrupt context only).
 uint8_t g_gyro_raw[6], g_acc_raw[6], g_temp_raw[2];
 uint32_t g_tick_start = 0;  // cycles at the tick
+uint32_t g_interval = 0;    // cycles from the previous tick to this one
 uint32_t g_tick = 0;
 uint32_t g_late = 0;        // tick arrived while the previous one was still reading
 uint32_t g_extra = 0;       // edges too soon after a tick to be a new sample: ignored
@@ -105,6 +117,21 @@ Snapshot g_pub;
 volatile uint32_t g_pub_seq = 0;
 
 uint32_t now_us() { return board::tim5_now_us(); }
+
+// --- compass (interrupt context once g_mag_ok is set) ----------------------------------------
+
+drv::Ist83xx g_mag;
+uint8_t g_mag_addr = 0;
+volatile bool g_mag_ok = false;
+bool g_mag_triggered = false;
+uint32_t g_mag_next_us = 0;
+uint8_t g_mag_raw[drv::Ist83xx::kDataLen];
+struct MagSums {
+    uint32_t n = 0, bad = 0;
+    double b[3] = {0, 0, 0};
+};
+MagSums g_mag_sums;
+uint32_t g_i2c_err_base = 0;  // errors from looking for devices that are not there
 
 uint32_t ns(uint64_t cycles) {
     return static_cast<uint32_t>(cycles * 1000u / (g_clk.sysclk_hz / 1000000u));
@@ -156,7 +183,7 @@ void run_step(bool ok) {
         g_pub.extra = g_extra;
         g_pub.extra_min = g_extra_min;
         g_pub.extra_max = g_extra_max;
-        g_pub.i2c_errors = board::g_i2c1.errors();
+        g_pub.i2c_errors = board::g_i2c1.errors() - g_i2c_err_base;
         g_pub.edges = g_drdy_edges;
         g_pub_seq = g_pub_seq + 1u;
     }
@@ -168,6 +195,39 @@ bool g_gyro_ok = false;  // this tick's gyro read succeeded
 void on_temp(bool ok) {
     if (ok) g_temp_c = drv::Bmi088::temp_c(g_temp_raw);
     run_step(g_gyro_ok);
+}
+
+void on_mag(bool ok) {
+    fc::Vec3 b;
+    if (!ok) ++g_mag_sums.bad;
+    else if (g_mag.decode(g_mag_raw, b)) {
+        ++g_mag_sums.n;
+        g_mag_sums.b[0] += b.x;
+        g_mag_sums.b[1] += b.y;
+        g_mag_sums.b[2] += b.z;
+    }
+    run_step(g_gyro_ok);
+}
+
+void on_mag_trigger(bool ok) {
+    if (!ok) ++g_mag_sums.bad;
+    run_step(g_gyro_ok);
+}
+
+// Starts the compass's next transfer if one is due and fits. Gyro + compass reads take ~480 us.
+// The gyro's only short interval (~452 us) follows its long one (~548 us), so skip that tick.
+bool start_mag() {
+    const uint32_t now = now_us();
+    if (!g_mag_ok || static_cast<int32_t>(now - g_mag_next_us) < 0) return false;
+    if (g_interval > g_clk.sysclk_hz / 1000000u * 520u) return false;
+    if (g_mag.needs_trigger() && !g_mag_triggered) {
+        g_mag_triggered = true;
+        g_mag_next_us = now + 10000u;  // a measurement takes 6 ms
+        return board::g_i2c1.start_write(g_mag_addr, drv::Ist83xx::kTriggerReg, drv::Ist83xx::kTrigger, &on_mag_trigger);
+    }
+    g_mag_triggered = false;
+    g_mag_next_us = now + (g_mag.needs_trigger() ? 10000u : 15000u);  // free-running: look at 67 Hz for 50 Hz data
+    return board::g_i2c1.start_read(g_mag_addr, g_mag.data_reg(), g_mag_raw, sizeof g_mag_raw, &on_mag);
 }
 
 void on_accel(bool ok) {
@@ -193,6 +253,7 @@ void on_gyro(bool ok) {
         board::g_i2c1.start_read(kAccAddr, drv::Bmi088::Acc::kTemp, g_temp_raw, 2, &on_temp)) {
         return;
     }
+    if (start_mag()) return;
     run_step(ok);
 }
 
@@ -217,6 +278,7 @@ void tick() {
 
 void start_tick(uint32_t start) {
     g_pending = false;
+    g_interval = start - g_tick_start;
     g_tick_start = start;
     ++g_tick;
     if (!board::g_i2c1.start_read(kGyroAddr, drv::Bmi088::Gyro::kData, g_gyro_raw, 6, &on_gyro)) {
@@ -257,7 +319,7 @@ void baro_int_init() {  // PE3 = BMP581 INT, rising edge, EXTI3 (GPIOE and SYSCF
     SYSCFG->EXTICR[0] = (SYSCFG->EXTICR[0] & ~SYSCFG_EXTICR1_EXTI3) | SYSCFG_EXTICR1_EXTI3_PE;
     EXTI->RTSR1 |= EXTI_RTSR1_TR3;
     EXTI_D1->IMR1 |= EXTI_IMR1_IM3;
-    NVIC_SetPriority(EXTI3_IRQn, kBaroIrqPrio);
+    NVIC_SetPriority(EXTI3_IRQn, kSlowIrqPrio);
 }
 
 void baro_irq(bool on) {
@@ -445,6 +507,98 @@ bool imu_try_init() {
     return st == drv::Bmi088Status::Ok;
 }
 
+// --- compass and GPS, background side ---------------------------------------------------------
+
+void mag_try_init() {  // blocking I2C: only while the IMU loop is not running
+    static bool told = false;
+    board::g_i2c1.unstick();
+    drv::Ist83xx::Model m = drv::Ist83xx::Model::None;
+    drv::Ist83xx::Status st = drv::Ist83xx::Status::NoAnswer;
+    for (uint8_t addr : {drv::Ist83xx::kAddr8308, drv::Ist83xx::kAddr8310}) {
+        board::I2cRegBus bus(board::g_i2c1, addr);
+        m = drv::Ist83xx::identify(bus);
+        if (m == drv::Ist83xx::Model::None) continue;
+        st = g_mag.init(bus, m, &board::delay_ms);
+        g_mag_addr = addr;
+        break;
+    }
+    if (st == drv::Ist83xx::Status::Ok) {
+        g_mag_next_us = now_us() + 20000u;
+        g_mag_ok = true;
+    }
+    if (told && !g_mag_ok) return;
+    told = true;
+    fc::Text<96> t;
+    t.str("compass: ").str(drv::to_string(st));
+    if (m != drv::Ist83xx::Model::None) t.str(", ").str(drv::to_string(m)).str(" at 0x").hex(g_mag_addr, 2);
+    t.ch('\n');
+    board::log_write(t.c_str());
+}
+
+void log_mag() {
+    if (!g_mag_ok) return;
+    __disable_irq();
+    const MagSums m = g_mag_sums;
+    g_mag_sums = MagSums{};
+    __enable_irq();
+    fc::Text<160> t;
+    t.str("  mag ").u32(m.n).str("/s uT");
+    if (m.n) {
+        double sq = 0;
+        for (double b : m.b) {
+            const double ut = b / m.n * 100.0;
+            sq += ut * ut;
+            t.ch(' ').fixed(static_cast<int32_t>(ut * 100.0), 2);
+        }
+        double hdg = std::atan2(-m.b[1], m.b[0]) * 180.0 / 3.141592653589793;
+        if (hdg < 0.0) hdg += 360.0;
+        t.str(" |B|=").fixed(static_cast<int32_t>(std::sqrt(sq) * 100.0), 2);
+        t.str(" hdg=").fixed(static_cast<int32_t>(hdg * 10.0), 1);
+    }
+    t.str(" bad=").u32(m.bad).ch('\n');
+    board::log_write(t.c_str());
+}
+
+board::GpsUart g_gps_uart;
+drv::Ublox g_gps(g_gps_uart);
+uint32_t g_gps_line_errors = 0, g_gps_bytes = 0;
+
+void log_gps() {
+    static uint32_t last_fixes = 0;
+    static int last_state = -1;
+    const auto st = g_gps.state();
+    if (st != drv::Ublox::State::Running) {
+        if (last_state != static_cast<int>(st)) {
+            board::log_write(g_gps_bytes ? "  gps: bytes arrive but no answer to our set-up yet\n"
+                                         : "  gps: silent (searching)\n");
+        }
+        last_state = static_cast<int>(st);
+        return;
+    }
+    NVIC_DisableIRQ(UART4_IRQn);
+    __DSB();
+    __ISB();
+    const hal::GpsFix f = g_gps.fix();
+    const uint32_t n = g_gps.fixes();
+    NVIC_EnableIRQ(UART4_IRQn);
+    fc::Text<220> t;
+    if (last_state != static_cast<int>(st)) t.str("  gps: found at ").u32(g_gps.found_baud()).str(" baud\n");
+    last_state = static_cast<int>(st);
+    t.str("  gps ").u32(n - last_fixes).str("/s fix=").u32(f.fix_type).str(" sv=").u32(f.num_sv);
+    last_fixes = n;
+    if (f.fix_type >= 2) {
+        t.str(" lat=").fixed(static_cast<int32_t>(f.lat_deg * 1e7), 7);
+        t.str(" lon=").fixed(static_cast<int32_t>(f.lon_deg * 1e7), 7);
+        t.str(" alt=").fixed(static_cast<int32_t>(f.alt_msl_m * 100.0f), 2);
+        t.str("m acc=").fixed(static_cast<int32_t>(f.h_acc_m * 100.0f), 2);
+        t.ch('/').fixed(static_cast<int32_t>(f.v_acc_m * 100.0f), 2).str("m vel=");
+        for (int i = 0; i < 3; ++i) t.ch(i ? ',' : ' ').fixed(static_cast<int32_t>(f.vel_ned[i] * 100.0f), 2);
+    }
+    t.str(" bad=").u32(g_gps.checksum_errors()).str(" line=").u32(g_gps_line_errors);
+    t.str(" restarts=").u32(g_gps.restarts()).ch('\n');
+    board::log_write(t.c_str());
+}
+
 bool g_baro_ok = false;
 
 // Wiring check, run once when the barometer does not answer. The Adafruit board pulls SCK, SDI,
@@ -609,6 +763,18 @@ extern "C" void EXTI3_IRQHandler() {
     __DSB();
 }
 
+extern "C" void UART4_IRQHandler() {
+    if (UART4->ISR & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE)) {
+        UART4->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
+        ++g_gps_line_errors;
+    }
+    while (UART4->ISR & USART_ISR_RXNE_RXFNE) {
+        ++g_gps_bytes;
+        g_gps.feed(static_cast<uint8_t>(UART4->RDR), now_us());
+    }
+    __DSB();
+}
+
 extern "C" void TIM6_DAC_IRQHandler() {
     TIM6->SR = 0u;
     if (g_source == TickSource::Timer) tick();
@@ -646,7 +812,7 @@ int main() {
     board::leds_init();
     g_time.init(g_clk);
     board::log_init(g_clk, 115200u);
-    log_line("\ndrone-fc D1 bench (NUCLEO-H753ZI): BMI088 on I2C1, BMP581 on SPI4, i-BUS on USART6, no motors\n");
+    log_line("\ndrone-fc D1 bench (NUCLEO-H753ZI): BMI088 + compass on I2C1, BMP581 on SPI4, GPS on UART4, i-BUS on USART6, no motors\n");
 
     fc::FcConfig cfg;
     g_fc.init(cfg, &now_us);
@@ -660,6 +826,7 @@ int main() {
     drdy_init();
     g_baro_bus.init();
     baro_int_init();
+    g_gps_uart.init(g_clk.pclk1_hz, kSlowIrqPrio);
 
     bool imu_ok = false, burst_done = false;
     uint32_t last_try = now_us() - 2000000u;
@@ -668,6 +835,7 @@ int main() {
     uint32_t seen = g_pub_seq, seconds = 0, last_frames = 0;
     for (;;) {
         const uint32_t now = now_us();
+        g_gps.poll(now);
         if (!g_baro_ok && now - last_baro_try >= 2000000u) {
             last_baro_try = now;
             baro_try_init();
@@ -675,6 +843,8 @@ int main() {
         if (!imu_ok) {
             if (now - last_try >= 2000000u) {
                 last_try = now;
+                if (!g_mag_ok) mag_try_init();
+                g_i2c_err_base = board::g_i2c1.errors();
                 imu_ok = imu_try_init();
                 if (imu_ok) {
                     // Data-ready edges arrive at 2 kHz once the gyro runs; none in 50 ms = no wire.
@@ -693,6 +863,7 @@ int main() {
                 const uint32_t fr = g_ibus.frames();
                 log_rc_only(seconds, fr - last_frames);
                 log_baro();
+                log_gps();
                 last_frames = fr;
                 board::led_green(seconds & 1u);
             }
@@ -714,6 +885,8 @@ int main() {
         board::led_red(p.w.overruns != 0 || p.late != 0);
         log_snapshot(p, seconds, fr - last_frames);
         log_baro();
+        log_mag();
+        log_gps();
         last_frames = fr;
     }
 }

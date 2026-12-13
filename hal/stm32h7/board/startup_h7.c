@@ -64,6 +64,7 @@ WEAK_IRQ(EXTI3_IRQHandler);
 WEAK_IRQ(EXTI9_5_IRQHandler);
 WEAK_IRQ(USART3_IRQHandler);
 WEAK_IRQ(USART6_IRQHandler);
+WEAK_IRQ(UART4_IRQHandler);
 WEAK_IRQ(I2C1_EV_IRQHandler);
 WEAK_IRQ(I2C1_ER_IRQHandler);
 
@@ -94,6 +95,7 @@ __attribute__((section(".isr_vector"), used)) const vector_t g_vectors[VECTORS] 
     [IRQ(EXTI9_5_IRQn)] = EXTI9_5_IRQHandler,
     [IRQ(USART3_IRQn)] = USART3_IRQHandler,
     [IRQ(USART6_IRQn)] = USART6_IRQHandler,
+    [IRQ(UART4_IRQn)] = UART4_IRQHandler,
     [IRQ(I2C1_EV_IRQn)] = I2C1_EV_IRQHandler,
     [IRQ(I2C1_ER_IRQn)] = I2C1_ER_IRQHandler,
 };

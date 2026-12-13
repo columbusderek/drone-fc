@@ -116,7 +116,7 @@ def cards():
         ("5v", "5V", "in CN8-9 → GPS 5V, receiver +"),
         ("gnd", "GND", "in CN8-11 → Grove GND (1 spare)"),
     ]) + 18
-    y = card(x, y, w, "Holybro Micro M10 GPS", "u-blox M10 + IST8308 (0x0C) · GH-6 pigtail · 115200", [
+    y = card(x, y, w, "Holybro Micro M10 GPS", "u-blox M10 + IST8308 / IST8310 · GH-6 pigtail · 115200", [
         ("5v", "5V", "bus 5V (needs 4.7–5.2 V)"),
         ("uart", "RX", "CN9-27  PD1  UART4_TX"),
         ("uart", "TX", "CN9-25  PD0  UART4_RX"),

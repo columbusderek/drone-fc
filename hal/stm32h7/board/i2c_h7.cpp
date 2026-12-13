@@ -151,6 +151,22 @@ bool I2c1::start_read(uint8_t addr, uint8_t reg, uint8_t* buf, size_t len, DoneF
     return true;
 }
 
+bool I2c1::start_write(uint8_t addr, uint8_t reg, uint8_t value, DoneFn done) {
+    if (busy()) return false;
+    addr_ = addr;
+    reg_ = reg;
+    value_ = value;
+    len_ = 2;
+    idx_ = 0;
+    failed_ = false;
+    done_ = done;
+    state_ = State::Write;
+    I2C1->ICR = kClearAll;
+    I2C1->CR1 |= kIrqEnables;
+    I2C1->CR2 = sadd(addr) | nbytes(2) | I2C_CR2_AUTOEND | I2C_CR2_START;
+    return true;
+}
+
 void I2c1::finish_async(bool ok) {
     I2C1->CR1 &= ~kIrqEnables;
     state_ = State::Idle;
@@ -169,7 +185,10 @@ void I2c1::on_event() {
         I2C1->ICR = I2C_ICR_NACKCF;
         failed_ = true;
     }
-    if (isr & I2C_ISR_TXIS) I2C1->TXDR = reg_;
+    if (isr & I2C_ISR_TXIS) {
+        if (state_ == State::Write) I2C1->TXDR = idx_++ == 0 ? reg_ : value_;
+        else I2C1->TXDR = reg_;
+    }
     if ((isr & I2C_ISR_TC) && state_ == State::Addr) {
         state_ = State::Data;
         I2C1->CR2 = sadd(addr_) | nbytes(len_) | I2C_CR2_RD_WRN | I2C_CR2_AUTOEND | I2C_CR2_START;

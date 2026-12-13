@@ -5,7 +5,7 @@
 #   fc_d0:         D0 bring-up for the NUCLEO-H753ZI (board/d0_main.cpp): 480 MHz clocks,
 #                  2 kHz TIM6 loop with DWT timing, USART3 log. Builds fc_d0.bin to flash.
 #   fc_d1:         D1 sensor bench: BMI088 on I2C1 with data-ready on PE7, i-BUS on USART6,
-#                  BMP581 on SPI4.
+#                  BMP581 on SPI4, u-blox GPS on UART4, its compass on I2C1.
 
 set(CMSIS_INCLUDES
   ${PROJECT_SOURCE_DIR}/third_party/cmsis_core/Include
@@ -52,4 +52,4 @@ function(fc_board_image name)
 endfunction()
 
 fc_board_image(fc_d0 board/d0_main.cpp)
-fc_board_image(fc_d1 board/i2c_h7.cpp board/spi_h7.cpp board/d1_main.cpp)
+fc_board_image(fc_d1 board/i2c_h7.cpp board/spi_h7.cpp board/uart_gps_h7.cpp board/d1_main.cpp)
