@@ -246,6 +246,14 @@ void tim6_start() {
 }
 
 uint32_t g_rc_overruns = 0, g_rc_line_errors = 0, g_rc_bytes = 0;
+// Lowest and highest value of every channel since the last log line: catches quick stick moves.
+uint16_t g_rc_min[fc::kRcMaxChannels], g_rc_max[fc::kRcMaxChannels];
+void rc_range_reset() {
+    for (int c = 0; c < fc::kRcMaxChannels; ++c) {
+        g_rc_min[c] = 0xFFFFu;
+        g_rc_max[c] = 0u;
+    }
+}
 
 // Before USART6 takes the pin: with a weak pull-down, only a connected and powered receiver can
 // hold the (idle-high) line up.
@@ -288,7 +296,7 @@ int32_t mdeg(float rad) { return static_cast<int32_t>(rad * (180000.0f / fc::kPi
 void log_line(const char* s) { board::log_write(s); }
 
 void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
-    fc::Text<256> t;
+    fc::Text<420> t;
     const auto& w = p.w;
     t.str("t=").u32(seconds).str(" imu ");
     t.str(g_source == TickSource::Drdy ? "drdy" : "tim6");
@@ -333,9 +341,18 @@ void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
     __disable_irq();
     f = g_ibus.latest();
     const uint32_t bad = g_ibus.checksum_errors();
+    uint16_t lo[fc::kRcMaxChannels], hi[fc::kRcMaxChannels];
+    for (int c = 0; c < fc::kRcMaxChannels; ++c) {
+        lo[c] = g_rc_min[c];
+        hi[c] = g_rc_max[c];
+    }
+    rc_range_reset();
     __enable_irq();
     t.clear().str("  rc ").u32(rc_frames).str("/s ch");
-    for (int c = 0; c < 6; ++c) t.ch(' ').u32(f.ch[c]);
+    for (int c = 0; c < f.count && c < fc::kRcMaxChannels; ++c) t.ch(' ').u32(f.ch[c]);
+    for (int c = 0; c < f.count && c < fc::kRcMaxChannels; ++c) {
+        if (hi[c] > lo[c] + 20u) t.str(" [ch").u32(c + 1).ch(' ').u32(lo[c]).ch('-').u32(hi[c]).ch(']');
+    }
     t.str(" bytes=").u32(g_rc_bytes).str(" bad=").u32(bad).str(" ovr=").u32(g_rc_overruns).str(" ferr=").u32(g_rc_line_errors);
     t.ch('\n');
     log_line(t.c_str());
@@ -408,7 +425,15 @@ extern "C" void USART6_IRQHandler() {
     }
     if (isr & USART_ISR_RXNE_RXFNE) {
         ++g_rc_bytes;
+        const uint32_t before = g_ibus.frames();
         g_ibus.feed(static_cast<uint8_t>(USART6->RDR), now_us());
+        if (g_ibus.frames() != before) {
+            const fc::RcFrame& f = g_ibus.latest();
+            for (int c = 0; c < f.count && c < fc::kRcMaxChannels; ++c) {
+                if (f.ch[c] < g_rc_min[c]) g_rc_min[c] = f.ch[c];
+                if (f.ch[c] > g_rc_max[c]) g_rc_max[c] = f.ch[c];
+            }
+        }
     }
 }
 
@@ -428,6 +453,7 @@ int main() {
 
     board::g_i2c1.init(board::I2c1::kFast400k, kIrqPrio);
     rc_pin_check();
+    rc_range_reset();
     ibus_init();
     drdy_init();
 
