@@ -32,7 +32,8 @@ namespace {
 
 constexpr uint32_t kLoopHz = 2000;
 constexpr uint32_t kAccelDiv = 4;     // accel every 4th tick: 500 Hz (I2C time budget)
-constexpr uint32_t kTempDiv = 2000;   // temperature once a second
+constexpr uint32_t kTempDiv = 2000;   // temperature once a second, on a tick without an accel read
+constexpr uint32_t kTempPhase = 2;
 constexpr uint8_t kAccAddr = 0x19, kGyroAddr = 0x69;
 constexpr uint8_t kIrqPrio = 1;       // EXTI, I2C and USART6 share one level: no preemption
 
@@ -56,15 +57,30 @@ uint8_t g_gyro_raw[6], g_acc_raw[6], g_temp_raw[2];
 uint32_t g_tick_start = 0;  // cycles at the tick
 uint32_t g_tick = 0;
 uint32_t g_late = 0;        // tick arrived while the previous one was still reading
+uint32_t g_extra = 0;       // edges too soon after a tick to be a new sample: ignored
+uint32_t g_extra_min = ~0u, g_extra_max = 0;  // when they came, cycles after the tick
+bool g_pending = false;     // a sample became ready during the previous read: run it next
 uint32_t g_drdy_edges = 0;
 float g_temp_c = 0.0f;
 fc::Vec3 g_accel{0.0f, 0.0f, -fc::kGravity};
 
 struct Sums {
-    double g[3] = {0, 0, 0}, gg[3] = {0, 0, 0}, a[3] = {0, 0, 0};
+    double g[3] = {0, 0, 0}, gg[3] = {0, 0, 0}, a[3] = {0, 0, 0}, aa[3] = {0, 0, 0};
     uint32_t ng = 0, na = 0;
 };
 Sums g_sums;
+
+// One burst of consecutive raw samples, captured a few seconds after start and then printed by
+// the background loop: shows whether gyro noise is vibration, spikes or bad reads.
+struct Burst {
+    static constexpr uint32_t kN = 1024, kStartTick = 6000;
+    int16_t g[kN][3];
+    int16_t a[kN][3];
+    uint16_t dt_us[kN];
+    volatile uint32_t n = 0;
+    uint32_t last = 0;
+};
+Burst g_burst;
 
 // Published once a second from interrupt context, read by the background loop.
 struct Snapshot {
@@ -73,7 +89,7 @@ struct Snapshot {
     float temp_c = 0.0f;
     fc::Euler att;
     bool gyro_cal = false;
-    uint32_t late = 0, i2c_errors = 0, edges = 0;
+    uint32_t late = 0, extra = 0, extra_min = 0, extra_max = 0, i2c_errors = 0, edges = 0;
 };
 Snapshot g_pub;
 volatile uint32_t g_pub_seq = 0;
@@ -86,6 +102,8 @@ uint32_t ns(uint64_t cycles) {
 
 // --- the loop tick (interrupt context) ------------------------------------------------------
 
+void start_tick(uint32_t start);
+
 void run_step(bool ok) {
     if (ok) {
         const fc::Vec3 w = g_imu.gyro(g_gyro_raw);
@@ -97,6 +115,16 @@ void run_step(bool ok) {
             g_sums.gg[i] += gv[i] * gv[i];
         }
         ++g_sums.ng;
+        if (g_tick >= Burst::kStartTick && g_burst.n < Burst::kN) {
+            const uint32_t k = g_burst.n;
+            for (int i = 0; i < 3; ++i) {
+                g_burst.g[k][i] = static_cast<int16_t>(g_gyro_raw[2 * i] | (g_gyro_raw[2 * i + 1] << 8));
+                g_burst.a[k][i] = static_cast<int16_t>(g_acc_raw[2 * i] | (g_acc_raw[2 * i + 1] << 8));
+            }
+            g_burst.dt_us[k] = static_cast<uint16_t>(ns(g_tick_start - g_burst.last) / 1000u);
+            g_burst.n = k + 1u;
+        }
+        g_burst.last = g_tick_start;
     }
     g_in.accel = g_accel;
     g_in.t_us = now_us();
@@ -115,10 +143,14 @@ void run_step(bool ok) {
         g_pub.att = g_fc.estimator().euler();
         g_pub.gyro_cal = g_fc.imu_calibrated();
         g_pub.late = g_late;
+        g_pub.extra = g_extra;
+        g_pub.extra_min = g_extra_min;
+        g_pub.extra_max = g_extra_max;
         g_pub.i2c_errors = board::g_i2c1.errors();
         g_pub.edges = g_drdy_edges;
         g_pub_seq = g_pub_seq + 1u;
     }
+    if (g_pending) start_tick(board::cycles());
 }
 
 bool g_gyro_ok = false;  // this tick's gyro read succeeded
@@ -134,11 +166,9 @@ void on_accel(bool ok) {
         g_sums.a[0] += g_accel.x;
         g_sums.a[1] += g_accel.y;
         g_sums.a[2] += g_accel.z;
+        const double av[3] = {g_accel.x, g_accel.y, g_accel.z};
+        for (int i = 0; i < 3; ++i) g_sums.aa[i] += av[i] * av[i];
         ++g_sums.na;
-    }
-    if (g_tick % kTempDiv == 0 &&
-        board::g_i2c1.start_read(kAccAddr, drv::Bmi088::Acc::kTemp, g_temp_raw, 2, &on_temp)) {
-        return;
     }
     run_step(g_gyro_ok);
 }
@@ -149,15 +179,34 @@ void on_gyro(bool ok) {
         board::g_i2c1.start_read(kAccAddr, drv::Bmi088::Acc::kData, g_acc_raw, 6, &on_accel)) {
         return;
     }
+    if (g_tick % kTempDiv == kTempPhase &&
+        board::g_i2c1.start_read(kAccAddr, drv::Bmi088::Acc::kTemp, g_temp_raw, 2, &on_temp)) {
+        return;
+    }
     run_step(ok);
 }
 
 void tick() {
     const uint32_t start = board::cycles();
-    if (board::g_i2c1.busy()) {
-        ++g_late;
+    // The gyro's own sample spacing varies: every 5th interval is ~548 us, the next ~452 us.
+    // Anything much shorter is a false edge on the wire, not a sample.
+    const uint32_t since = start - g_tick_start;
+    if (g_tick != 0 && since < g_clk.sysclk_hz / 1000000u * 400u) {
+        ++g_extra;
+        if (since < g_extra_min) g_extra_min = since;
+        if (since > g_extra_max) g_extra_max = since;
         return;
     }
+    if (board::g_i2c1.busy()) {  // run it as soon as the current read is done
+        ++g_late;
+        g_pending = true;
+        return;
+    }
+    start_tick(start);
+}
+
+void start_tick(uint32_t start) {
+    g_pending = false;
     g_tick_start = start;
     ++g_tick;
     if (!board::g_i2c1.start_read(kGyroAddr, drv::Bmi088::Gyro::kData, g_gyro_raw, 6, &on_gyro)) {
@@ -196,7 +245,28 @@ void tim6_start() {
     TIM6->CR1 = TIM_CR1_CEN;
 }
 
-uint32_t g_rc_overruns = 0, g_rc_line_errors = 0;
+uint32_t g_rc_overruns = 0, g_rc_line_errors = 0, g_rc_bytes = 0;
+
+// Before USART6 takes the pin: with a weak pull-down, only a connected and powered receiver can
+// hold the (idle-high) line up.
+void rc_pin_check() {
+    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOCEN;
+    (void)RCC->AHB4ENR;
+    board::pin_input(GPIOC, 7u, board::Pull::Down);
+    uint32_t high = 0, changes = 0;
+    uint32_t prev = 0;
+    for (int i = 0; i < 2500; ++i) {  // 50 ms: about seven i-BUS frames
+        const uint32_t t0 = now_us();
+        while (now_us() - t0 < 20u) {}
+        const uint32_t v = (GPIOC->IDR >> 7) & 1u;
+        high += v;
+        changes += (v != prev);
+        prev = v;
+    }
+    fc::Text<96> t;
+    t.str("rc pin PC7: high ").u32(high / 25u).str("%, ").u32(changes).str(" changes in 50 ms\n");
+    board::log_write(t.c_str());
+}
 
 void ibus_init() {  // USART6 RX on PC7
     RCC->AHB4ENR |= RCC_AHB4ENR_GPIOCEN;
@@ -218,7 +288,7 @@ int32_t mdeg(float rad) { return static_cast<int32_t>(rad * (180000.0f / fc::kPi
 void log_line(const char* s) { board::log_write(s); }
 
 void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
-    fc::Text<200> t;
+    fc::Text<256> t;
     const auto& w = p.w;
     t.str("t=").u32(seconds).str(" imu ");
     t.str(g_source == TickSource::Drdy ? "drdy" : "tim6");
@@ -228,9 +298,11 @@ void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
         t.ch('/').fixed(static_cast<int32_t>(ns(mean)), 3);
         t.ch('/').fixed(static_cast<int32_t>(ns(w.period_max)), 3).str("us");
     }
-    t.str(" lat=").fixed(static_cast<int32_t>(ns(w.exec_mean())), 1);
-    t.ch('/').fixed(static_cast<int32_t>(ns(w.exec_max)), 1).str("us");
-    t.str(" late=").u32(p.late).str(" i2c_err=").u32(p.i2c_errors);
+    t.str(" lat=").fixed(static_cast<int32_t>(ns(w.exec_mean()) / 100u), 1);
+    t.ch('/').fixed(static_cast<int32_t>(ns(w.exec_max) / 100u), 1).str("us");
+    t.str(" late=").u32(p.late).str(" extra=").u32(p.extra);
+    if (p.extra) t.ch('@').u32(ns(p.extra_min) / 1000u).ch('-').u32(ns(p.extra_max) / 1000u).str("us");
+    t.str(" i2c_err=").u32(p.i2c_errors);
     t.str(" edges=").u32(p.edges).ch('\n');
     log_line(t.c_str());
 
@@ -245,7 +317,13 @@ void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
     }
     t.str(" acc");
     const double na = p.s.na ? static_cast<double>(p.s.na) : 1.0;
-    for (int i = 0; i < 3; ++i) t.ch(' ').fixed(static_cast<int32_t>(p.s.a[i] / na * 1000.0), 3);
+    for (int i = 0; i < 3; ++i) {
+        const double mean = p.s.a[i] / na;
+        double var = p.s.aa[i] / na - mean * mean;
+        if (var < 0.0) var = 0.0;
+        t.ch(' ').fixed(static_cast<int32_t>(mean * 1000.0), 3);
+        t.ch('~').fixed(static_cast<int32_t>(std::sqrt(var) * 1000.0), 3);
+    }
     t.str(" T=").fixed(static_cast<int32_t>(p.temp_c * 1000.0f), 3);
     t.str(" rpy=").fixed(mdeg(p.att.roll), 3).ch(',').fixed(mdeg(p.att.pitch), 3);
     t.ch(',').fixed(mdeg(p.att.yaw), 3).str(p.gyro_cal ? " cal" : " (cal...)").ch('\n');
@@ -258,15 +336,33 @@ void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
     __enable_irq();
     t.clear().str("  rc ").u32(rc_frames).str("/s ch");
     for (int c = 0; c < 6; ++c) t.ch(' ').u32(f.ch[c]);
-    t.str(" bad=").u32(bad).str(" ovr=").u32(g_rc_overruns).str(" ferr=").u32(g_rc_line_errors);
+    t.str(" bytes=").u32(g_rc_bytes).str(" bad=").u32(bad).str(" ovr=").u32(g_rc_overruns).str(" ferr=").u32(g_rc_line_errors);
     t.ch('\n');
     log_line(t.c_str());
 }
 
+void dump_burst() {
+    log_line("burst: dt_us gx gy gz ax ay az (raw counts, chip axes)\n");
+    for (uint32_t k = 0; k < Burst::kN; ++k) {
+        fc::Text<80> t;
+        t.str("b ").u32(g_burst.dt_us[k]);
+        for (int i = 0; i < 3; ++i) t.ch(' ').i32(g_burst.g[k][i]);
+        for (int i = 0; i < 3; ++i) t.ch(' ').i32(g_burst.a[k][i]);
+        t.ch('\n');
+        log_line(t.c_str());
+    }
+    log_line("burst: end\n");
+}
+
 bool imu_try_init() {
-    const drv::Bmi088Status st = g_imu.init(g_acc_bus, g_gyro_bus, &board::delay_ms);
+    drv::Bmi088Config cfg;
+    cfg.gyro_bw = 0x01;  // 2 kHz, 230 Hz filter: at 532 Hz the chip's own noise above 400 Hz is 3-5 dps
+    const uint32_t stuck = board::g_i2c1.unstick();
+    const drv::Bmi088Status st = g_imu.init(g_acc_bus, g_gyro_bus, &board::delay_ms, cfg);
     fc::Text<96> t;
-    t.str("bmi088: ").str(drv::to_string(st)).ch('\n');
+    t.str("bmi088: ").str(drv::to_string(st));
+    if (stuck) t.str(" (I2C bus was stuck, clocks: ").u32(stuck).ch(')');
+    t.ch('\n');
     log_line(t.c_str());
     return st == drv::Bmi088Status::Ok;
 }
@@ -310,7 +406,10 @@ extern "C" void USART6_IRQHandler() {
         USART6->ICR = USART_ICR_FECF | USART_ICR_NECF;
         ++g_rc_line_errors;
     }
-    if (isr & USART_ISR_RXNE_RXFNE) g_ibus.feed(static_cast<uint8_t>(USART6->RDR), now_us());
+    if (isr & USART_ISR_RXNE_RXFNE) {
+        ++g_rc_bytes;
+        g_ibus.feed(static_cast<uint8_t>(USART6->RDR), now_us());
+    }
 }
 
 int main() {
@@ -328,10 +427,11 @@ int main() {
     g_stats.configure(cyc, cyc / 100u);  // nominal 500 us; the chip's own clock sets the real rate
 
     board::g_i2c1.init(board::I2c1::kFast400k, kIrqPrio);
+    rc_pin_check();
     ibus_init();
     drdy_init();
 
-    bool imu_ok = false;
+    bool imu_ok = false, burst_done = false;
     uint32_t last_try = now_us() - 2000000u;
     uint32_t last_rc_log = now_us();
     uint32_t seen = g_pub_seq, seconds = 0, last_frames = 0;
@@ -361,6 +461,10 @@ int main() {
                 board::led_green(seconds & 1u);
             }
             continue;
+        }
+        if (!burst_done && g_burst.n == Burst::kN) {
+            burst_done = true;
+            dump_burst();
         }
         const uint32_t seq = g_pub_seq;
         if (seq == seen) continue;

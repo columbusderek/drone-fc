@@ -18,6 +18,38 @@ uint32_t sadd(uint8_t addr) { return static_cast<uint32_t>(addr) << 1; }
 uint32_t nbytes(size_t n) { return static_cast<uint32_t>(n) << I2C_CR2_NBYTES_Pos; }
 }  // namespace
 
+uint32_t I2c1::unstick() {
+    constexpr uint32_t kScl = 1u << 8, kSda = 1u << 9;
+    I2C1->CR1 &= ~I2C_CR1_PE;
+    // Set the open-drain type and release both lines before the pins become outputs.
+    GPIOB->OTYPER |= kScl | kSda;
+    GPIOB->PUPDR = (GPIOB->PUPDR & ~((3u << 16) | (3u << 18))) | (1u << 16) | (1u << 18);
+    GPIOB->BSRR = kScl | kSda;
+    GPIOB->MODER = (GPIOB->MODER & ~((3u << 16) | (3u << 18))) | (1u << 16) | (1u << 18);
+    delay_us(10);
+    uint32_t clocks = 0;
+    while (!(GPIOB->IDR & kSda) && clocks < 9u) {
+        GPIOB->BSRR = kScl << 16;
+        delay_us(5);
+        GPIOB->BSRR = kScl;
+        delay_us(5);
+        ++clocks;
+    }
+    // STOP: SDA rises while SCL is high.
+    GPIOB->BSRR = kScl << 16;
+    delay_us(5);
+    GPIOB->BSRR = kSda << 16;
+    delay_us(5);
+    GPIOB->BSRR = kScl;
+    delay_us(5);
+    GPIOB->BSRR = kSda;
+    delay_us(10);
+    pin_af(GPIOB, 8u, 4u, true, Pull::Up);  // I2C1_SCL
+    pin_af(GPIOB, 9u, 4u, true, Pull::Up);  // I2C1_SDA
+    recover();
+    return clocks;
+}
+
 void I2c1::init(uint32_t timingr, uint8_t irq_priority) {
     timingr_ = timingr;
     RCC->AHB4ENR |= RCC_AHB4ENR_GPIOBEN;
@@ -29,6 +61,7 @@ void I2c1::init(uint32_t timingr, uint8_t irq_priority) {
     I2C1->CR1 = 0u;
     I2C1->TIMINGR = timingr;
     I2C1->CR1 = I2C_CR1_PE;
+    (void)unstick();  // a reset can land mid-read
     NVIC_SetPriority(I2C1_EV_IRQn, irq_priority);
     NVIC_SetPriority(I2C1_ER_IRQn, irq_priority);
     NVIC_EnableIRQ(I2C1_EV_IRQn);

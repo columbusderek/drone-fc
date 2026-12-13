@@ -23,6 +23,10 @@ public:
     static constexpr uint32_t kStd100k = 0xE0421F27u;   // SCLL 39, SCLH 31, SDADEL 2, SCLDEL 4
 
     void init(uint32_t timingr, uint8_t irq_priority);
+    // Free a device left mid-read by a reset of this MCU (it holds SDA low): up to 9 SCL pulses,
+    // then a STOP. Blocking, ~0.1 ms. init() runs it; run it again if a device stops answering.
+    // Returns the clocks that were needed (0 = the bus was free).
+    uint32_t unstick();
 
     bool read(uint8_t addr, uint8_t reg, uint8_t* buf, size_t len);
     bool write(uint8_t addr, uint8_t reg, uint8_t value);

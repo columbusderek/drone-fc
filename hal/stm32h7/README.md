@@ -48,13 +48,27 @@ Wiring: `docs/IMU_TEST_RIG.md` §3. Flash `fc_d1.bin` the same way as D0.
 
 Log, every second (`lat` = data-ready to step done, including the I2C reads):
 
-    t=12 imu drdy period=499.1/500.2/501.0us lat=231.4/455.0us late=0 i2c_err=0 edges=24000
-      gyro dps 0.120~0.045 -0.310~0.050 0.050~0.040 acc 0.012 -0.020 -9.806 T=27.125 rpy=0.1,-0.2,0.0 cal
-      rc 142/s ch 1500 1500 1000 1500 1000 1000 bad=0 ovr=0 ferr=0
+    t=14 imu drdy period=452.675/501.058/549.658us lat=282.3/450.8us late=0 extra=95@0-354us i2c_err=0 edges=32196
+      gyro dps 0.002~0.441 0.238~0.519 0.039~0.632 acc -0.495~0.038 0.204~0.053 -9.728~0.053 T=20.250 rpy=-1.204,-2.920,-0.115 cal
+      rc 0/s ch 0 0 0 0 0 0 bytes=0 bad=0 ovr=0 ferr=0
 
-(Illustrative numbers.) `gyro` gives mean~standard deviation per axis (the noise numbers for
-T1), `acc` the mean in body FRD (level and still: z ≈ -9.81), `late` counts ticks dropped
-because the previous I2C read was still running.
+(Real log, 2026-12-13, board about 3 deg off level, receiver not sending.) `gyro` and `acc` give
+mean~standard deviation per axis in body FRD (level and still: z = -9.81). `late` counts samples
+that became ready while the previous read was running (they run straight after it). `extra` counts
+false edges on the data-ready wire, with when they came after the real one; they are ignored.
+`burst` prints 1024 consecutive raw samples once, ~3 s after start. `rc pin` at start: "high 100%"
+means the receiver is powered and connected.
+
+Found on the first hardware run (2026-12-13):
+
+- **Gyro filter:** at 532 Hz (bandwidth 0x00) the chip's own noise is 3-5.5 dps rms, over 90 % of
+  it above 400 Hz, and the at-rest calibration rejects it. `fc_d1` uses 0x01 (still 2 kHz, 230 Hz
+  filter): 0.45-0.63 dps. The driver default is still 532 Hz; the flight setting is open, because
+  230 Hz adds delay to the rate loop.
+- **Sample spacing:** the gyro's data-ready is not even: every 5th interval is ~548 us and the next
+  ~452 us. A gyro + accel read over I2C takes 451 us, so it only just fits. SPI removes this.
+- **I2C bus clear** at start (`I2c1::unstick()`): once, the IMU did not answer for ~4 s after a
+  reset, most likely because the reset landed mid-read. 6 of 6 resets fine since.
 
 ## Planned contents
 
