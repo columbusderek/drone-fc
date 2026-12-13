@@ -2,10 +2,11 @@
 cube config claims (an order or orientation error shows up as ~100 px, not ~0.5 px)."""
 import sys, unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 import numpy as np
-from p6v import geom
+from p6v import cube, geom
 from p6v.cube import FACES, CubeSpec, detect, marker_sheet
 
 S = CubeSpec()
@@ -35,6 +36,23 @@ class Cube(unittest.TestCase):
             d = detect(S, cv2.warpPerspective(m, Hm, (1280, 800), borderValue=128))
             self.assertIn(mid, d, face)
             self.assertLess(np.abs(d[mid] - px).max(), 1.0, face)
+
+    def test_bad_opencv_corner_does_not_reach_the_result(self):
+        """2026-12-13: OpenCV's refined corner sat 4 px off, on the label's rim, in some frames."""
+        m = cv2.copyMakeBorder(cv2.aruco.generateImageMarker(S.dictionary_obj(), 1, 200), 50, 50, 50, 50,
+                               cv2.BORDER_CONSTANT, value=255)
+        true = np.float32([[600, 400], [672, 412], [676, 452], [598, 441]])
+        Hm = cv2.getPerspectiveTransform(np.float32([[50, 50], [250, 50], [250, 250], [50, 250]]), true)
+        img = cv2.warpPerspective(m, Hm, (1280, 800), borderValue=128)
+        find = cube._find
+
+        def bad(spec, gray, method):
+            d = find(spec, gray, method)
+            if method == cv2.aruco.CORNER_REFINE_SUBPIX:
+                d = {i: c + np.array([[0, 0], [0, 0], [4.2, 4.2], [0, 0]]) for i, c in d.items()}
+            return d
+        with mock.patch.object(cube, '_find', bad):
+            self.assertLess(np.abs(detect(S, img)[1] - true).max(), 1.0)
 
     def test_marker_sheet(self):
         img = marker_sheet(S, 300)

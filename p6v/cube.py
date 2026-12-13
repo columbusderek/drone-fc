@@ -129,9 +129,33 @@ def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
 def detect(spec, gray, refine='edges'):
     """{id: (4,2) pixel corners} for the cube's markers.  refine='edges' (default): line fits to the
     marker edges (refine_edges), falling back to OpenCV's corner refinement for a marker whose edges
-    do not fit; 'subpix': OpenCV only.  Ids seen twice in one image are dropped."""
+    do not fit; 'subpix': OpenCV only.  Ids seen twice in one image are dropped.
+
+    The line fits start from the marker's plain outline, not from OpenCV's refined corners: those can sit
+    4 px off, on the label's outer corner, which is right at the limit refine_edges accepts (2026-12-13: one
+    corner flipped between the two answers frame to frame and a still cube scattered 0.37 mm)."""
+    if refine == 'edges':
+        out, missed = {}, []
+        for i, c in _find(spec, gray, cv2.aruco.CORNER_REFINE_NONE).items():
+            r = refine_edges(gray, c)
+            if r is None:
+                missed.append(i)
+            else:
+                out[i] = r
+        if missed:
+            sub = _find(spec, gray, cv2.aruco.CORNER_REFINE_SUBPIX)
+            for i in missed:
+                if i in sub:
+                    r = refine_edges(gray, sub[i])
+                    out[i] = sub[i] if r is None else r
+        return dict(sorted(out.items()))
+    return _find(spec, gray, cv2.aruco.CORNER_REFINE_SUBPIX)
+
+
+def _find(spec, gray, method):
+    """{id: (4,2) corners} of the cube's markers with OpenCV's own corner method."""
     params = cv2.aruco.DetectorParameters()
-    params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
+    params.cornerRefinementMethod = method
     # Detect with the 250-marker superset of the same 4x4 family (ids < 50 are the same codes), so that
     # markers of a ChArUco board in view (DICT_4X4_250) are seen and can veto look-alikes: the board's
     # ids 0-4 decode as cube markers, but always have other markers right next to them.
@@ -158,9 +182,6 @@ def detect(spec, gray, refine='edges'):
     for c, i in cand:
         if kept.count(i) > 1:                                   # still ambiguous: drop that id
             continue
-        if refine == 'edges':
-            r = refine_edges(gray, c)
-            c = c if r is None else r
         out[i] = c
     return out
 
