@@ -1,0 +1,10 @@
+{
+  "squares_x": 5,
+  "squares_y": 4,
+  "square_m": 0.050,
+  "marker_m": 0.038,
+  "dictionary": "DICT_5X5_100",
+  "legacy_pattern": false,
+  "name": "Depth check target for 0.8 to 2 m, 250 x 200 mm on US Letter. Glue flat to a stiff board. Measure after printing and update square_m/marker_m.",
+  "verified": false
+}

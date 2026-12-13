@@ -38,6 +38,18 @@ int32_t p6v_estimate(void *t, const p6v_detections *d, p6v_pose *out);
 /* Seconds on the processor's hardware counter, the clock of the Jetson's camera time stamps (seconds ahead of
    CLOCK_MONOTONIC); -1 where there is none. */
 double p6v_hw_clock(void);
+
+/* Stereo depth, only in builds with NVIDIA VPI. K, R: 3x3, dist: 5, P: 3x4, row-major, for full-size pictures. */
+typedef struct {
+    int32_t diagonals, min_support, refine;
+    double max_lr_px, max_depth_m;
+} p6v_stereo_options;
+void *p6v_stereo_new(const double *K_l, const double *d_l, const double *R1, const double *P1, const double *K_r,
+                     const double *d_r, const double *R2, const double *P2, int32_t width, int32_t height,
+                     const p6v_stereo_options *options);
+void p6v_stereo_free(void *s);
+/* depth (m, 0 = unknown) and the rectified left picture, both half the size each way. Returns 0 if it ran. */
+int32_t p6v_stereo_run(void *s, const uint8_t *left, const uint8_t *right, float *depth, uint8_t *rectified);
 #ifdef __cplusplus
 }
 #endif
