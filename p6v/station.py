@@ -57,6 +57,24 @@ def run_dir(out, meta):
     return Path(out)
 
 
+def same_markers(tracker, poses, dets):
+    """Poses of one static capture, all from the same markers.
+
+    A face near the edge of detection comes and goes between frames, and the pose steps with it although nothing
+    moves (2026-12-13, loop goal 16: 18 frames with two faces, 11 with one, 0.44 mm "scatter").  Markers used in
+    fewer than MIN_OK_FRACTION of the good frames are left out of all of them; the most used one always stays."""
+    used = [set(p.ids_l) & set(p.ids_r) for p in poses if p.ok]
+    if not used or all(u == used[0] for u in used):
+        return poses
+    count = {i: sum(i in u for u in used) for i in set().union(*used)}
+    if not count:
+        return poses
+    keep = {i for i, c in count.items() if c >= MIN_OK_FRACTION * len(used)} or {max(sorted(count), key=count.get)}
+    out = [tracker.estimate(None, None, dets=tuple({i: c for i, c in d.items() if i in keep} for d in pair))
+           for pair in dets]
+    return out if sum(p.ok for p in out) >= MIN_OK_FRACTION * len(poses) else poses
+
+
 def static_result(poses, dets, n_wanted):
     """Combine per-frame CubePose results and detections into one capture result (no I/O)."""
     ok = [(p, d) for p, d in zip(poses, dets) if p.ok]
@@ -161,7 +179,7 @@ class Station:
                 d = self.tracker.detect_pair(left, right)
                 poses.append(self.tracker.estimate(left, right, dets=d))
                 dets.append(d)
-            res = static_result(poses, dets, n)
+            res = static_result(same_markers(self.tracker, poses, dets), dets, n)
             res.update(index=index, seconds=round(time.time() - t0, 2), meta=meta or {},
                        created=time.strftime('%Y-%m-%d %H:%M:%S'))
             name = f'capture_{index:02d}'

@@ -12,7 +12,7 @@ import numpy as np
 
 from p6v import geom
 from p6v.cube import CubeSpec
-from p6v.station import Station, mean_pose, request, run_dir
+from p6v.station import Station, mean_pose, request, run_dir, same_markers, static_result
 from p6v.track import CubeTracker
 from test_track import S, cube_pose, real_rig, render
 
@@ -83,6 +83,30 @@ class StationTests(unittest.TestCase):
                 stop.set()
                 th.join(3)
                 st.close()
+
+    def test_flickering_face_is_left_out_of_every_frame(self):
+        rig, rng = real_rig(), np.random.default_rng(1)
+        T = cube_pose(.5)
+        # marker 1's label 0.5 mm off: the pose steps whenever it joins in
+        corners = {i: c + (np.array([.0005, 0, 0]) if i == 1 else 0) for i, c in S.corners().items() if i in (1, 4)}
+        tr = CubeTracker(S, rig, marker_gate_px=5, joint_gate_px=5)
+        dets = []
+        for k in range(30):
+            d = [{i: geom.project(K, dist, Tc, c) + rng.normal(0, .02, (4, 2)) for i, c in corners.items()}
+                 for Tc, K, dist in ((T, rig.K_l, rig.d_l), (rig.T_rl @ T, rig.K_r, rig.d_r))]
+            if k % 3 == 0:
+                del d[0][1]
+            dets.append(tuple(d))
+        poses = [tr.estimate(None, None, dets=d) for d in dets]
+        before = static_result(poses, dets, 30)
+        after = static_result(same_markers(tr, poses, dets), dets, 30)
+        self.assertEqual(after['ids_l'], [4])
+        self.assertTrue(after['ok'])
+        self.assertEqual(after['n_ok'], 30)
+        self.assertLess(after['sd_3d_mm'], before['sd_3d_mm'] / 2)
+        steady = [d for k, d in enumerate(dets) if k % 3]
+        poses = [tr.estimate(None, None, dets=d) for d in steady]
+        self.assertIs(same_markers(tr, poses, steady), poses)
 
     def test_run_dir(self):
         self.assertEqual(run_dir('/d', {'run': 'diag_home_20261206_181639'}), Path('/d/diag_home_20261206_181639'))
