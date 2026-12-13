@@ -2,7 +2,8 @@
 
 Usage: python tools/rig_wiring.py
 
-Nucleo pin positions are from ST UM2407 rev 6, table 22 (ST morpho connector, NUCLEO-H753ZI).
+All wires go into the black ST Zio sockets CN7-CN10 (male Dupont ends): the morpho positions
+CN11/CN12 are bare holes on Derek's board. Socket pins: ST UM2407 rev 6, figure 16, tables 18-21.
 MCU pins are the rev A pin map (hw/pinmap.csv), so the rig wiring matches the flight board.
 Nothing here connects an ESC or motors.
 """
@@ -26,50 +27,39 @@ def text(x, y, s, size=12, fill="#222", weight="normal", anchor="start", style="
         f'text-anchor="{anchor}"{(" font-style=" + chr(34) + style + chr(34)) if style else ""}>{escape(s)}</text>')
 
 
-# ---- Nucleo and its morpho headers ------------------------------------------------------
+# ---- Nucleo and its Zio sockets ------------------------------------------------------
 BX0, BX1, BY0, BY1 = 600, 900, 92, 900
 ROW0, DR = 140, 21
-CN11 = (625, 645)   # odd, even column x
-CN12 = (855, 875)
+# name: (odd column x, even column x, first row, number of rows)
+CN = {"CN8": (625, 645, 0, 8), "CN9": (625, 645, 10, 15), "CN7": (855, 875, 0, 10), "CN10": (855, 875, 12, 17)}
 
 
-def row_y(pin):
-    return ROW0 + ((pin + 1) // 2 - 1) * DR
+def row_y(hdr, pin):
+    return ROW0 + (CN[hdr][2] + (pin + 1) // 2 - 1) * DR
 
 
-def pin_x(cn, pin):
-    return cn[0] if pin % 2 else cn[1]
-
-
-# used pins: (header, pin) -> colour key
+# used pins: (socket, pin) -> (colour key, callout)
 USED = {
-    ("CN11", 16): "3v3", ("CN11", 18): "5v", ("CN11", 20): "gnd", ("CN11", 28): "pps",
-    ("CN11", 46): "spi", ("CN11", 47): "int", ("CN11", 48): "spi", ("CN11", 49): "gnd",
-    ("CN11", 50): "spi", ("CN11", 55): "uart", ("CN11", 57): "uart", ("CN11", 60): "gnd",
-    ("CN11", 62): "spi",
-    ("CN12", 3): "scl", ("CN12", 5): "sda", ("CN12", 19): "ibus", ("CN12", 20): "gnd",
-    ("CN12", 40): "int", ("CN12", 44): "int",
+    ("CN8", 7): ("3v3", "7  3V3 → bus 3V3"),
+    ("CN8", 9): ("5v", "9  5V → bus 5V"),
+    ("CN8", 11): ("gnd", "11  GND → bus GND"),
+    ("CN9", 12): ("gnd", "12  GND → BMP581 GND"),
+    ("CN9", 14): ("spi", "14 (D56) PE2 SPI4_SCK → BMP581 SCK"),
+    ("CN9", 16): ("spi", "16 (D57) PE4 CS → BMP581 CS"),
+    ("CN9", 18): ("spi", "18 (D58) PE5 SPI4_MISO ← BMP581 SDO"),
+    ("CN9", 20): ("spi", "20 (D59) PE6 SPI4_MOSI → BMP581 SDI"),
+    ("CN9", 22): ("int", "22 (D60) PE3 ← BMP581 INT"),
+    ("CN9", 23): ("gnd", "23  GND → GPS GND"),
+    ("CN9", 25): ("uart", "25 (D67) PD0 UART4_RX ← GPS TX"),
+    ("CN9", 27): ("uart", "27 (D66) PD1 UART4_TX → GPS RX"),
+    ("CN7", 2): ("scl", "2 (D15) PB8 I2C1_SCL → bus SCL"),
+    ("CN7", 4): ("sda", "4 (D14) PB9 I2C1_SDA → bus SDA"),
+    ("CN7", 8): ("gnd", "8  GND → RX −"),
+    ("CN7", 11): ("ibus", "11 (D21) PC7 USART6 ← i-BUS"),
+    ("CN10", 18): ("int", "18 (D42) PE8 ← Grove INT1 (accel)"),
+    ("CN10", 20): ("int", "20 (D41) PE7 ← Grove INT3 (gyro)"),
+    ("CN10", 29): ("pps", "29 (D32) PA0 ← GPS PPS (optional)"),
 }
-
-# callouts beside each header row: (header, row pin for y, [(text, colour)])
-CALLOUTS = [
-    ("CN11", 16, [("16 3V3 → bus 3V3", "3v3")]),
-    ("CN11", 18, [("18 5V → bus 5V", "5v")]),
-    ("CN11", 20, [("20 GND → bus GND", "gnd")]),
-    ("CN11", 28, [("28 PA0 TIM5_CH1 ← GPS PPS (optional)", "pps")]),
-    ("CN11", 46, [("46 PE2 SPI4_SCK → BMP581 SCK", "spi")]),
-    ("CN11", 48, [("47 PE3 ← BMP INT", "int"), ("  ·  48 PE4 CS → BMP CS", "spi")]),
-    ("CN11", 50, [("49 GND → BMP GND", "gnd"), ("  ·  50 PE5 MISO ← BMP SDO", "spi")]),
-    ("CN11", 55, [("55 PD1 UART4_TX → GPS RX", "uart")]),
-    ("CN11", 57, [("57 PD0 UART4_RX ← GPS TX", "uart")]),
-    ("CN11", 60, [("60 GND → GPS GND", "gnd")]),
-    ("CN11", 62, [("62 PE6 SPI4_MOSI → BMP581 SDI", "spi")]),
-    ("CN12", 3, [("3 PB8 I2C1_SCL → bus SCL", "scl")]),
-    ("CN12", 5, [("5 PB9 I2C1_SDA → bus SDA", "sda")]),
-    ("CN12", 20, [("19 PC7 USART6 ← i-BUS", "ibus"), (" · 20 GND → RX −", "gnd")]),
-    ("CN12", 40, [("40 PE8 EXTI8 ← Grove INT1 (accel)", "int")]),
-    ("CN12", 44, [("44 PE7 EXTI7 ← Grove INT3 (gyro)", "int")]),
-]
 
 
 def nucleo():
@@ -78,36 +68,28 @@ def nucleo():
     text(750, 66, "ST-LINK USB: power, flashing, USART3 log (no wires)", 11, "#455a64", anchor="middle")
     text(750, 430, "NUCLEO-H753ZI", 18, "#333", "600", "middle")
     text(750, 452, "top view, ST-LINK end up", 11, "#666", anchor="middle")
-    text(750, 486, "Zio sockets CN7–CN10:", 11, "#777", anchor="middle")
-    text(750, 501, "not used (morpho pins only)", 11, "#777", anchor="middle")
+    text(750, 486, "wires go in the black sockets", 11, "#777", anchor="middle")
+    text(750, 501, "CN7–CN10 (male Dupont ends);", 11, "#777", anchor="middle")
+    text(750, 516, "bare holes CN11/CN12 not drawn", 11, "#777", anchor="middle")
     text(750, 880, "user USB / Ethernet end", 11, "#777", anchor="middle")
-    for name, cn in (("CN11", CN11), ("CN12", CN12)):
-        x0 = cn[0] - 12
-        add(f'<rect x="{x0}" y="{ROW0 - 12}" width="44" height="{34 * DR + 24}" rx="3" fill="#37474f"/>')
-        text(cn[0] + 10, ROW0 - 18, name, 12, "#37474f", "700", "middle")
-        for pin in range(1, 71):
-            key = USED.get((name, pin))
-            x, y = pin_x(cn, pin), row_y(pin)
-            if key:
-                add(f'<circle cx="{x}" cy="{y}" r="9" fill="{C[key]}" stroke="#fff" stroke-width="1.2"/>')
-                text(x, y + 3.5, str(pin), 9, "#fff", "700", "middle")
-            else:
+    for name, (xo, xe, r0, n) in CN.items():
+        y0 = ROW0 + r0 * DR
+        add(f'<rect x="{xo - 12}" y="{y0 - 12}" width="44" height="{(n - 1) * DR + 24}" rx="3" fill="#37474f"/>')
+        text(xo + 10, y0 - 18, name, 12, "#37474f", "700", "middle")
+        left = xo < 750
+        for pin in range(1, 2 * n + 1):
+            x, y = (xo if pin % 2 else xe), row_y(name, pin)
+            use = USED.get((name, pin))
+            if not use:
                 add(f'<circle cx="{x}" cy="{y}" r="3.2" fill="#b0bec5"/>')
-        inner = cn[1] + 16 if name == "CN11" else cn[0] - 16
-        anc = "start" if name == "CN11" else "end"
-        text(inner, row_y(1) + 4, "1 · 2" if name == "CN11" else "1 · 2", 9, "#666", anchor=anc)
-        text(inner, row_y(69) + 4, "69 · 70", 9, "#666", anchor=anc)
-    for hdr, pin, parts in CALLOUTS:
-        y = row_y(pin) + 4
-        if hdr == "CN11":
-            x = CN11[0] - 18
-            # right-aligned: write parts from the right end leftwards
-            tspans = "".join(f'<tspan fill="{C[k]}">{escape(s)}</tspan>' for s, k in parts)
-            add(f'<text x="{x}" y="{y}" font-size="11" text-anchor="end" font-weight="600">{tspans}</text>')
-        else:
-            x = CN12[1] + 18
-            tspans = "".join(f'<tspan fill="{C[k]}">{escape(s)}</tspan>' for s, k in parts)
-            add(f'<text x="{x}" y="{y}" font-size="11" font-weight="600">{tspans}</text>')
+                continue
+            key, lab = use
+            add(f'<circle cx="{x}" cy="{y}" r="9" fill="{C[key]}" stroke="#fff" stroke-width="1.2"/>')
+            text(x, y + 3.5, str(pin), 9, "#fff", "700", "middle")
+            text(xo - 18 if left else xe + 18, y + 4, lab, 11, C[key], "600", "end" if left else "start")
+        ix, anc = (xe + 16, "start") if left else (xo - 16, "end")
+        text(ix, y0 + 4, "1 · 2", 9, "#666", anchor=anc)
+        text(ix, y0 + (n - 1) * DR + 4, f"{2 * n - 1} · {2 * n}", 9, "#666", anchor=anc)
 
 
 # ---- device cards --------------------------------------------------------------------
@@ -128,30 +110,30 @@ def card(x, y, w, title, sub, rows, title_col="#263238"):
 def cards():
     x, w = 18, 330
     y = card(x, 92, w, "Bus board", "stripboard, 5 strips × 4 male pins; feeds the shared lines", [
-        ("sda", "SDA", "in CN12-5 → Grove SDA, GPS SDA"),
-        ("scl", "SCL", "in CN12-3 → Grove SCL, GPS SCL"),
-        ("3v3", "3V3", "in CN11-16 → Grove VCC, BMP581 Vin"),
-        ("5v", "5V", "in CN11-18 → GPS 5V, receiver +"),
-        ("gnd", "GND", "in CN11-20 → Grove GND (1 spare)"),
+        ("sda", "SDA", "in CN7-4 → Grove SDA, GPS SDA"),
+        ("scl", "SCL", "in CN7-2 → Grove SCL, GPS SCL"),
+        ("3v3", "3V3", "in CN8-7 → Grove VCC, BMP581 Vin"),
+        ("5v", "5V", "in CN8-9 → GPS 5V, receiver +"),
+        ("gnd", "GND", "in CN8-11 → Grove GND (1 spare)"),
     ]) + 18
     y = card(x, y, w, "Holybro Micro M10 GPS", "u-blox M10 + IST8308 (0x0C) · GH-6 pigtail · 115200", [
         ("5v", "5V", "bus 5V (needs 4.7–5.2 V)"),
-        ("uart", "RX", "CN11-55  PD1  UART4_TX"),
-        ("uart", "TX", "CN11-57  PD0  UART4_RX"),
+        ("uart", "RX", "CN9-27  PD1  UART4_TX"),
+        ("uart", "TX", "CN9-25  PD0  UART4_RX"),
         ("scl", "SCL", "bus SCL (compass)"),
         ("sda", "SDA", "bus SDA (compass)"),
-        ("gnd", "GND", "CN11-60"),
-        ("pps", "PPS", "CN11-28 PA0, only if tapped"),
+        ("gnd", "GND", "CN9-23"),
+        ("pps", "PPS", "CN10-29 PA0, only if tapped"),
     ], "#1565c0") + 18
     card(x, y, w, "Adafruit BMP581 (SPI mode)", "3–5 V board, run at 3.3 V · I2C 0x47 if fallback", [
         ("3v3", "Vin", "bus 3V3"),
         ("gnd", "3Vo", "not connected"),
-        ("gnd", "GND", "CN11-49"),
-        ("spi", "SCL/SCK", "CN11-46  PE2  SPI4_SCK"),
-        ("spi", "SDO", "CN11-50  PE5  SPI4_MISO"),
-        ("spi", "SDA/SDI", "CN11-62  PE6  SPI4_MOSI"),
-        ("spi", "CS", "CN11-48  PE4  (GPIO CS)"),
-        ("int", "INT", "CN11-47  PE3  (data ready)"),
+        ("gnd", "GND", "CN9-12"),
+        ("spi", "SCL/SCK", "CN9-14  PE2  SPI4_SCK"),
+        ("spi", "SDO", "CN9-18  PE5  SPI4_MISO"),
+        ("spi", "SDA/SDI", "CN9-20  PE6  SPI4_MOSI"),
+        ("spi", "CS", "CN9-16  PE4  (GPIO CS)"),
+        ("int", "INT", "CN9-22  PE3  (data ready)"),
     ], "#6a1b9a")
 
     x, w = 1160, 324
@@ -160,21 +142,21 @@ def cards():
         ("3v3", "VCC", "bus 3V3 (not 5 V: pull-ups go to VCC)"),
         ("sda", "SDA", "bus SDA"),
         ("scl", "SCL", "bus SCL"),
-        ("int", "INT3 pad", "CN12-44  PE7  gyro DRDY"),
-        ("int", "INT1 pad", "CN12-40  PE8  accel DRDY"),
+        ("int", "INT3 pad", "CN10-20  PE7  gyro DRDY"),
+        ("int", "INT1 pad", "CN10-18  PE8  accel DRDY"),
     ], "#c2185b") + 18
     y = card(x, y, w, "FlySky FS-iA6B", "i-BUS SERVO port, 3-pin servo lead", [
-        ("ibus", "signal", "CN12-19  PC7  USART6_RX"),
+        ("ibus", "signal", "CN7-11  PC7  USART6_RX"),
         ("5v", "+", "bus 5V"),
-        ("gnd", "−", "CN12-20"),
+        ("gnd", "−", "CN7-8"),
     ], "#00838f") + 18
 
     # notes
     notes = [
         ("Header pin order", True),
-        ("Pins drawn as in ST UM2407 table 22: odd numbers in one", False),
-        ("row, even in the other, pin 1 at the ST-LINK end. Find the", False),
-        ("pin 1 mark on the board first and count in pairs; check", False),
+        ("Drawn as in ST UM2407 figure 16: odd numbers in one", False),
+        ("column, even in the other, pin 1 at the ST-LINK end of", False),
+        ("each socket. Count from that end and check", False),
         ("3V3, 5V and GND with a meter before plugging anything in.", False),
         ("Power", True),
         ("All from the ST-LINK USB (500 mA): Nucleo ~0.25 A,", False),
@@ -182,7 +164,7 @@ def cards():
         ("Check the 5V pin reads ≥ 4.75 V with the GPS running.", False),
         ("Rules", True),
         ("IMU leads ≤ 10 cm; twist INT3 + INT1 along the Grove cable.", False),
-        ("Female Dupont on every Nucleo and bus pin; tie at the slots.", False),
+        ("Male Dupont into the Nucleo, female on the bus pins; tie down.", False),
         ("Leave PG7 (USB over-current) off: it shares EXTI line 7.", False),
         ("No ESC or motor is connected to this rig.", False),
     ]
@@ -212,7 +194,7 @@ add(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" 
     f'font-family="Segoe UI, Helvetica, Arial, sans-serif">')
 add('<title>D1 sensor rig wiring: NUCLEO-H753ZI</title>')
 add(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
-text(18, 32, "D1 sensor rig wiring: NUCLEO-H753ZI morpho headers", 20, "#222", "600")
+text(18, 32, "D1 sensor rig wiring: NUCLEO-H753ZI sockets CN7–CN10", 20, "#222", "600")
 text(18, 54, "MCU pins = the rev A pin map (hw/pinmap.csv), so drivers move to the flight board unchanged. "
      "Generated by tools/rig_wiring.py.", 11.5, "#555")
 nucleo()
