@@ -3,6 +3,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
@@ -62,6 +63,19 @@ def render(spec, K, T_cam_target, size=(1280, 800), label_m=0.046, px=460, ss=4)
     return cv2.resize(img, full, interpolation=cv2.INTER_AREA)
 
 
+def drawn_markers():
+    """Search setting for drawn cubes: OpenCV 4.8 keeps one of several marker outlines that are close together, and
+    on these sharp pictures takes neighbouring faces for one marker.  Real pictures do better with its default
+    (2026-12-13, 435 pairs: 0.02 finds 6 markers more and 21 fewer), so this is for the tests only."""
+    make = cv2.aruco.DetectorParameters
+
+    def params():
+        p = make()
+        p.minMarkerDistanceRate = 0.02
+        return p
+    return mock.patch.object(cv2.aruco, 'DetectorParameters', params)
+
+
 class Track(unittest.TestCase):
     def test_kabsch_and_refine_exact_points(self):
         """Corners projected through the real lenses, with 0.05 px noise: pose within ~0.05 mm / 0.15 deg at 0.7 m (more at 1 m)."""
@@ -96,6 +110,7 @@ class Track(unittest.TestCase):
         self.assertFalse(CubeTracker(S, rig).estimate(None, None, dets=(dl, {})).ok)     # default: refused
         self.assertLess(np.linalg.norm(p.T_left_target[:3, 3] - T[:3, 3]) * 1000, 0.5)
 
+    @drawn_markers()
     def test_rendered_images(self):
         """Detection + estimation on rendered images of both eyes (lens distortion off)."""
         rig = real_rig(zero_dist=True)

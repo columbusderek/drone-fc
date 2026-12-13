@@ -98,6 +98,10 @@ class CubeTracker:
     def detect_pair(self, left, right):
         return detect(self.spec, left), detect(self.spec, right)
 
+    def detect_next(self, left, right, restart=False):
+        """Consecutive frames; the C++ tracker (core.py) searches near the last markers here."""
+        return self.detect_pair(left, right)
+
     def initial(self, dl, dr):
         common = sorted(set(dl) & set(dr))
         if common:

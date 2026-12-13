@@ -74,6 +74,11 @@ def _bilinear(img, x, y):
             + (img[y0 + 1, x0] * (1 - fx) + img[y0 + 1, x0 + 1] * fx) * fy)
 
 
+# Smoothing of the brightness slope across an edge: Gaussian, 0.5 px sigma, in refine_edges' 0.25 px steps.
+SLOPE_KERNEL = np.exp(-0.5 * (np.arange(-8, 9) * 0.25 / 0.5) ** 2)
+SLOPE_KERNEL /= SLOPE_KERNEL.sum()
+
+
 def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
     """Corners from straight-line fits to the marker's four outer edges.
 
@@ -81,17 +86,21 @@ def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
     bright-outside step; a line through those points per side, and adjacent lines intersect at the corners.
     The polarity keeps it off the label's outer edge (bright to background), which a corner window
     (CORNER_REFINE_SUBPIX) snaps to once the white rim is only a few pixels wide (~0.7 m and beyond).
+    The slope is smoothed (SLOPE_KERNEL) before its peak is taken: interpolated between pixels it is flat within each
+    pixel, so without that the "steepest" place was a tie that rounding decided (2026-12-13: moving the start by
+    1e-7 px moved 1 marker in 6 by over 0.01 px; a still cube now scatters 0.013 mm instead of 0.03-0.08).
     Returns None if an edge is not found cleanly."""
     q = np.asarray(quad, float)
     # Work on a crop around the marker (blurring the whole frame per marker was most of the time).
-    pad = int(search_px) + 4
+    reach = len(SLOPE_KERNEL) // 2 * 0.25
+    pad = int(search_px + reach) + 4
     h, w = gray.shape
     x0, y0 = max(int(q[:, 0].min()) - pad, 0), max(int(q[:, 1].min()) - pad, 0)
     x1, y1 = min(int(q[:, 0].max()) + pad + 2, w), min(int(q[:, 1].max()) + pad + 2, h)
     g = cv2.GaussianBlur(gray[y0:y1, x0:x1], (0, 0), 0.7).astype(np.float32)
     q = q - [x0, y0]
     centre = q.mean(0)
-    offs = np.arange(-search_px, search_px + 1e-9, 0.25)
+    offs = np.arange(-search_px - reach, search_px + reach + 1e-9, 0.25)
     lines = []
     for k in range(4):
         a, b = q[k], q[(k + 1) % 4]
@@ -103,7 +112,7 @@ def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
         base = a + np.linspace(keep[0], keep[1], n_samples)[:, None] * (b - a)
         profs = _bilinear(g, base[:, :1] + offs * n[0], base[:, 1:] + offs * n[1])   # (n_samples, len(offs))
         for p, prof in zip(base, profs):
-            d = np.diff(prof)                                   # outward derivative: + for dark -> bright
+            d = np.convolve(np.diff(prof), SLOPE_KERNEL, 'valid')   # outward slope: + for dark -> bright
             # Nearest strong dark->bright step to the first estimate, not the strongest: where the label's
             # white rim is thin or shaded, a brighter neighbouring face a pixel or two further out wins otherwise.
             peaks = [j for j in range(1, len(d) - 1) if d[j] >= d[j - 1] and d[j] >= d[j + 1] and d[j] > 4]
@@ -114,7 +123,7 @@ def refine_edges(gray, quad, search_px=3.0, n_samples=16, keep=(0.15, 0.85)):
             i = min((j for j in peaks if d[j] >= 0.4 * strong), key=lambda j: abs(j - mid))
             den = d[i - 1] - 2 * d[i] + d[i + 1]
             sub = 0.5 * (d[i - 1] - d[i + 1]) / den if den < 0 else 0.0
-            o = (offs[i] + offs[i + 1]) / 2 + sub * 0.25
+            o = -search_px + 0.125 + (i + sub) * 0.25
             pts.append(p + o * n)
         if len(pts) < n_samples // 2:
             return None
@@ -176,13 +185,18 @@ def _find(spec, gray, method):
         return {}
     ids = [int(i) for i in ids.ravel()]
     quads = [c.reshape(4, 2).astype(float) for c in corners]
-    foreign = [q.mean(0) for q, i in zip(quads, ids) if i not in wanted]
+    foreign = [q for q, i in zip(quads, ids) if i not in wanted]
     cand = []
     for c, i in zip(quads, ids):
         if i not in wanted:
             continue
         side = np.linalg.norm(c[1] - c[0])
-        if any(np.linalg.norm(f - c.mean(0)) < 2.5 * side for f in foreign):
+
+        def neighbour(f):
+            # A smaller one centred inside this marker is a misreading of its own pattern (id 190 inside id 3).
+            d = np.linalg.norm(f.mean(0) - c.mean(0))
+            return d < 2.5 * side and not (d < 0.5 * side and np.linalg.norm(f[1] - f[0]) < 0.7 * side)
+        if any(map(neighbour, foreign)):
             continue                                            # part of a board, not the cube
         cand.append((c, i))
     kept = [i for _, i in cand]

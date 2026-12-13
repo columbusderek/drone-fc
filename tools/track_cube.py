@@ -27,7 +27,8 @@ import numpy as np  # noqa: E402
 from p6v import geom  # noqa: E402
 from p6v.capture import CameraSource  # noqa: E402
 from p6v.cube import CubeSpec  # noqa: E402
-from p6v.track import CubeTracker, StereoRig, repeatability  # noqa: E402
+from p6v.core import make_tracker  # noqa: E402
+from p6v.track import StereoRig, repeatability  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,6 +75,7 @@ def main():
     ap.add_argument('--cube', default=str(ROOT / 'configs' / 'marker_cube.json'))
     ap.add_argument('--headless', action='store_true', help='no window (ssh)')
     ap.add_argument('--allow-mono', action='store_true', help='accept poses from one eye only (depth ~50x worse)')
+    ap.add_argument('--engine', choices=['auto', 'cpp', 'python'], default='auto', help='auto: C++ if built')
     ap.add_argument('--static', type=int, default=0, help='collect this many poses, report repeatability, quit')
     ap.add_argument('--max-seconds', type=float, default=0)
     ap.add_argument('--log', help='JSON-lines pose log (default ~/parol6/data/track_<date>_<time>.jsonl)')
@@ -83,7 +85,7 @@ def main():
     if not spec.verified:
         print(f'WARNING: {a.cube} not verified: measure a printed marker and enter marker_m (scales every distance).')
     cal = json.loads(Path(a.calib).read_text())
-    tracker = CubeTracker(spec, StereoRig.from_calibration(cal), allow_mono=a.allow_mono)
+    tracker = make_tracker(spec, StereoRig.from_calibration(cal), a.engine, allow_mono=a.allow_mono)
     log_path = Path(a.log) if a.log else Path.home() / 'parol6' / 'data' / f"track_{time.strftime('%Y-%m-%d_%H%M%S')}.jsonl"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = log_path.open('w')
@@ -93,14 +95,22 @@ def main():
     static = [] if a.static else None
     t0 = last_print = time.time()
     n, t_rate, fps = 0, time.time(), 0.0
+    work, delay, stamps = [], [], []            # ms: frame in hand -> pose, driver's time stamp -> pose; s
     name = 'Marker cube  (s static run  c clear  q quit)'
     try:
         while True:
             if a.max_seconds and time.time() - t0 > a.max_seconds:
                 break
             left, right, t = src.read()
-            dets = tracker.detect_pair(left, right)
+            t_work = time.monotonic()
+            dets = tracker.detect_next(left, right)
             pose = tracker.estimate(left, right, dets=dets)
+            done = time.monotonic()
+            work.append(1000 * (done - t_work))
+            stamps.append(done)
+            age = tracker.hw_clock() - src.t_driver if hasattr(tracker, 'hw_clock') else 0
+            if 0 < age < 2:
+                delay.append(1000 * age)
             n += 1
             if time.time() - t_rate >= 1:
                 fps, n, t_rate = n / (time.time() - t_rate), 0, time.time()
@@ -142,6 +152,12 @@ def main():
         r = repeatability(static)
         print('STATIC RUN:', fmt_rep(r), flush=True)
         log.write(json.dumps({'static_result': r}) + '\n')
+    if len(stamps) > 10:
+        pc = lambda v: f'median {np.median(v):.1f}, p95 {np.percentile(v, 95):.1f}, worst {max(v):.1f} ms'
+        # The first frames include the start of the stream.
+        print(f'{len(stamps)} frames, {(len(stamps) - 6) / (stamps[-1] - stamps[5]):.1f}/s; finding + pose {pc(work[5:])}')
+        if len(delay) > 10:
+            print(f'camera time stamp -> pose: {pc(delay[5:])}')
     log.close()
 
 

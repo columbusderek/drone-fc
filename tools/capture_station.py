@@ -19,7 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from p6v.capture import CameraSource, FolderSource  # noqa: E402
 from p6v.cube import CubeSpec  # noqa: E402
 from p6v.station import PORT, Station  # noqa: E402
-from p6v.track import CubeTracker, StereoRig  # noqa: E402
+from p6v.core import make_tracker  # noqa: E402
+from p6v.track import StereoRig  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,12 +42,13 @@ def main():
     ap.add_argument('--rotate', type=int, choices=[0, 180], default=180)
     ap.add_argument('--calib', default=str(ROOT / 'configs' / 'stereo_calibration.json'))
     ap.add_argument('--cube', default=str(ROOT / 'configs' / 'marker_cube.json'))
+    ap.add_argument('--engine', choices=['auto', 'cpp', 'python'], default='auto', help='auto: C++ if built')
     ap.add_argument('--port', type=int, default=PORT)
     ap.add_argument('--out', help="default ~/parol6/data/register_<date>_<time>")
     a = ap.parse_args()
     spec = CubeSpec.load(a.cube)
     cal = json.loads(Path(a.calib).read_text())
-    tracker = CubeTracker(spec, StereoRig.from_calibration(cal))
+    tracker = make_tracker(spec, StereoRig.from_calibration(cal), a.engine, printer=lambda m: print(m, flush=True))
     out = Path(a.out) if a.out else Path.home() / 'parol6' / 'data' / f"register_{time.strftime('%Y-%m-%d_%H%M%S')}"
     src = LoopFolder(a.source) if a.source else CameraSource(a.camera, layout='side_by_side', rotate=a.rotate)
     station = Station(src, tracker, out, printer=lambda m: print(m, flush=True))

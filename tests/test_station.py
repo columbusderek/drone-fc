@@ -14,7 +14,7 @@ from p6v import geom
 from p6v.cube import CubeSpec
 from p6v.station import Station, mean_pose, request, run_dir, same_markers, static_result
 from p6v.track import CubeTracker
-from test_track import S, cube_pose, real_rig, render
+from test_track import S, cube_pose, drawn_markers, real_rig, render
 
 
 class StillSource:
@@ -48,6 +48,7 @@ class StationTests(unittest.TestCase):
         self.assertAlmostEqual(T[2, 3], .6)
         self.assertLess(geom.rotation_angle(T[:3, :3]), 1e-6)
 
+    @drawn_markers()
     def test_capture_over_tcp(self):
         rig = real_rig(zero_dist=True)
         T = cube_pose()

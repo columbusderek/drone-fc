@@ -90,6 +90,9 @@ class CameraSource:
                 raise RuntimeError('Camera read failed')
             frames.append(f if f.ndim == 2 else cv2.cvtColor(f, cv2.COLOR_BGR2GRAY))
         t = time.time()
+        # The driver's own time stamp of this frame (s), for measuring delays; 0 = none.  On the Jetson it is on the
+        # processor's hardware counter (CoreTracker.hw_clock), not CLOCK_MONOTONIC.
+        self.t_driver = self.caps[0].get(cv2.CAP_PROP_POS_MSEC) / 1000
         if self.layout == 'side_by_side':
             f = frames[0]
             half = f.shape[1] // 2

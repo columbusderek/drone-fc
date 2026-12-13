@@ -12,6 +12,9 @@ class FakeCap:
     def read(self):
         return True, self.frame.copy()
 
+    def get(self, prop):
+        return 0.0
+
     def release(self):
         pass
 

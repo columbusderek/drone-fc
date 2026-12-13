@@ -176,7 +176,7 @@ class Station:
                 seq, (left, right, t) = self.next_frame(seq)
                 if first is None:
                     first = (left, right)
-                d = self.tracker.detect_pair(left, right)
+                d = self.tracker.detect_next(left, right, restart=not poses)
                 poses.append(self.tracker.estimate(left, right, dets=d))
                 dets.append(d)
             res = static_result(same_markers(self.tracker, poses, dets), dets, n)
