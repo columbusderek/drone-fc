@@ -5,6 +5,7 @@ add_executable(fc_tests
   test_pid.cpp
   test_mixer.cpp
   test_estimator.cpp
+  test_gyro_zero.cpp
   test_arming.cpp
   test_scheduler.cpp
   test_loop_stats.cpp
@@ -13,6 +14,6 @@ add_executable(fc_tests
 target_link_libraries(fc_tests PRIVATE fc_core fc_drivers fc_warnings)
 
 # One ctest entry per group.
-foreach(group math filters pid mixer estimator arming failsafe disarm_path no_surprise_arming scheduler log loop_stats drivers)
+foreach(group math filters pid mixer estimator gyro_zero arming failsafe disarm_path no_surprise_arming scheduler log loop_stats drivers)
   add_test(NAME ${group} COMMAND fc_tests ${group})
 endforeach()

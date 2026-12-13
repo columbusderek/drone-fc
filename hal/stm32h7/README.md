@@ -52,7 +52,7 @@ Wiring: `docs/IMU_TEST_RIG.md` §3. Flash `fc_d1.bin` the same way as D0.
   rates, sets up UBX NAV-PVT at 5 Hz (RAM only) and starts over if the fixes stop for 3 s.
   `gps: silent` = nothing arrives; `bytes arrive but no answer` = its TX works, its RX wire does not.
 - **Compass (IST8308 at 0x0C or IST8310 at 0x0E, I2C1):** identified by chip id. Looked for only
-  until the IMU runs, so connect it and then reset. Derek's module has the IST8308; its axes were
+  until the IMU runs (up to 5 tries), so connect it and then reset. Derek's module has the IST8308; its axes were
   checked on the bench (see `ist83xx.hpp`). Not calibrated: headings can be off by 30 deg.
   Bus time with the GPS cable on the bus: gyro + compass 483 us, gyro + accel 457 us. Neither fits
   the gyro's short 452 us interval, so both wait for the next tick there (before that change the
@@ -71,6 +71,8 @@ Log, every second (`lat` = data-ready to step done, including the I2C reads):
 mean~standard deviation per axis in body FRD (level and still: z = -9.81). `late` counts samples
 that became ready while the previous read was running (they run straight after it). `extra` counts
 false edges on the data-ready wire, with when they came after the real one; they are ignored.
+`spikes` (newer than the log above) counts edges whose pulse was already over when the interrupt
+looked at the pin: noise, also ignored.
 `burst` prints 1024 consecutive raw samples once, ~3 s after start. `rc pin` at start: "high 100%"
 means the receiver is powered and connected.
 

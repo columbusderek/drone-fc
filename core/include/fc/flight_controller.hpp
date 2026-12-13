@@ -53,8 +53,10 @@ struct FcConfig {
     float throttle_low = 0.05f;               // below this: on ground, PIDs held at zero
 
     // Estimator. On the ground (disarmed) the accelerometer is trusted strongly; in flight it
-    // mostly measures thrust, not gravity, so its pull is weak and bias learning is frozen.
-    MahonyConfig mahony{2.0f, 0.3f, 0.1f, 0.15f};
+    // mostly measures thrust, not gravity, so its pull is weak. Bias learning (ki) is off in both:
+    // carried by hand, it learns the hand's movement as gyro bias and yaw then drifts. The at-rest
+    // calibration below finds the bias instead.
+    MahonyConfig mahony{2.0f, 0.0f, 0.1f, 0.15f};
     float mahony_kp_armed = 0.08f;
     float mahony_ki_armed = 0.0f;
     float accel_lpf_hz = 15.0f;
@@ -67,9 +69,12 @@ struct FcConfig {
     float gyro_clip = 34.0f;                  // rad/s (BMI088 +/-2000 dps = 34.9)
     uint16_t gyro_clip_samples = 20;
     uint16_t gyro_stale_samples = 4;
-    // Calibration: gyro still for this many samples while disarmed.
-    uint16_t gyro_cal_samples = 2000;
-    float gyro_cal_max_dev = 0.05f;           // rad/s
+    // Gyro zero: measured over a still window of kGyroCalBlocks blocks, again and again while
+    // disarmed, never while armed. Still = the block averages agree with each other.
+    uint16_t gyro_cal_block = 250;            // samples (8 blocks = 1 s)
+    float gyro_cal_gyro_range = 0.003f;       // rad/s, largest minus smallest block average
+    float gyro_cal_accel_range = 0.10f;       // m/s^2, same (0.6 deg of tilt)
+    float gyro_cal_max_bias = 0.06f;          // rad/s; more is a turn, not a zero error (BMI088: ~0.02)
 };
 
 struct FcInputs {
@@ -100,6 +105,7 @@ public:
 
     bool armed() const { return arming_.armed(); }
     bool imu_calibrated() const { return gyro_cal_done_; }
+    const Vec3& gyro_zero() const { return gyro_bias_; }
     uint16_t failsafe_flags() const { return failsafe_.flags(); }
     const Arming& arming() const { return arming_; }
     const MahonyEstimator& estimator() const { return estimator_; }
@@ -116,7 +122,8 @@ private:
     static void task_battery(void* self);
     void attitude_update();
     void rc_update();
-    void update_gyro_calibration(const Vec3& raw);
+    void update_gyro_calibration(const Vec3& gyro, const Vec3& accel);
+    void restart_gyro_calibration();
     void zero_motors(FcOutputs& out);
 
     FcConfig cfg_;
@@ -155,8 +162,10 @@ private:
     uint16_t gyro_clip_count_ = 0;
     bool gyro_ok_ = true;
     bool gyro_cal_done_ = false;
-    uint16_t gyro_cal_n_ = 0;
-    Vec3 gyro_cal_sum_, gyro_cal_first_;
+    static constexpr uint16_t kGyroCalBlocks = 8;
+    uint16_t gyro_cal_n_ = 0, gyro_cal_blocks_ = 0;  // samples in this block, blocks in this window
+    Vec3 gyro_cal_sum_, accel_cal_sum_;              // this block
+    Vec3 gyro_cal_total_, gyro_cal_min_, gyro_cal_max_, accel_cal_min_, accel_cal_max_;  // the window
     bool was_armed_ = false;
 
     LogRecord rec_{};

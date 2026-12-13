@@ -64,7 +64,8 @@ void FlightController::step(const FcInputs& in, FcOutputs& out) {
     gyro_clip_count_ = clipping ? static_cast<uint16_t>(gyro_clip_count_ + (gyro_clip_count_ < 0xFFFF)) : 0;
     gyro_ok_ = imu_stale_ < cfg_.gyro_stale_samples && gyro_clip_count_ < cfg_.gyro_clip_samples;
 
-    if (!arming_.armed()) update_gyro_calibration(in.gyro);
+    if (arming_.armed()) restart_gyro_calibration();
+    else update_gyro_calibration(in.gyro, in.accel);
 
     Vec3 g = in.gyro - gyro_bias_;
     if (cfg_.rpm_filter && in.rpm_valid) {
@@ -150,23 +151,54 @@ void FlightController::step(const FcInputs& in, FcOutputs& out) {
     in_ = nullptr;
 }
 
-void FlightController::update_gyro_calibration(const Vec3& raw) {
-    if (gyro_cal_done_) return;
-    if (gyro_cal_n_ == 0) {
-        gyro_cal_first_ = raw;
-        gyro_cal_sum_ = Vec3{};
-    }
-    const Vec3 d = raw - gyro_cal_first_;
-    if (std::fabs(d.x) > cfg_.gyro_cal_max_dev || std::fabs(d.y) > cfg_.gyro_cal_max_dev ||
-        std::fabs(d.z) > cfg_.gyro_cal_max_dev) {
-        gyro_cal_n_ = 0;  // moved: start again
+void FlightController::restart_gyro_calibration() {
+    gyro_cal_n_ = 0;
+    gyro_cal_blocks_ = 0;
+    gyro_cal_sum_ = Vec3{};
+    accel_cal_sum_ = Vec3{};
+}
+
+namespace {
+void widen(Vec3& lo, Vec3& hi, const Vec3& v, bool first) {
+    if (first) {
+        lo = hi = v;
         return;
     }
-    gyro_cal_sum_ += raw;
-    if (++gyro_cal_n_ >= cfg_.gyro_cal_samples) {
-        gyro_bias_ = gyro_cal_sum_ / static_cast<float>(gyro_cal_n_);
+    lo = Vec3{std::fmin(lo.x, v.x), std::fmin(lo.y, v.y), std::fmin(lo.z, v.z)};
+    hi = Vec3{std::fmax(hi.x, v.x), std::fmax(hi.y, v.y), std::fmax(hi.z, v.z)};
+}
+bool within(const Vec3& v, float limit) {  // false for NaN
+    return std::fabs(v.x) <= limit && std::fabs(v.y) <= limit && std::fabs(v.z) <= limit;
+}
+}  // namespace
+
+// Called every step while disarmed.
+void FlightController::update_gyro_calibration(const Vec3& gyro, const Vec3& accel) {
+    gyro_cal_sum_ += gyro;
+    accel_cal_sum_ += accel;
+    if (++gyro_cal_n_ < cfg_.gyro_cal_block) return;
+
+    const Vec3 g = gyro_cal_sum_ / static_cast<float>(gyro_cal_n_);
+    const Vec3 a = accel_cal_sum_ / static_cast<float>(gyro_cal_n_);
+    gyro_cal_n_ = 0;
+    gyro_cal_sum_ = Vec3{};
+    accel_cal_sum_ = Vec3{};
+    const bool first = gyro_cal_blocks_ == 0;
+    widen(gyro_cal_min_, gyro_cal_max_, g, first);
+    widen(accel_cal_min_, accel_cal_max_, a, first);
+    if (first) gyro_cal_total_ = Vec3{};
+    gyro_cal_total_ += g;
+    if (!within(gyro_cal_max_ - gyro_cal_min_, cfg_.gyro_cal_gyro_range) ||
+        !within(accel_cal_max_ - accel_cal_min_, cfg_.gyro_cal_accel_range) || !within(g, cfg_.gyro_cal_max_bias)) {
+        restart_gyro_calibration();  // moving
+        return;
+    }
+    if (++gyro_cal_blocks_ < kGyroCalBlocks) return;
+
+    gyro_bias_ = gyro_cal_total_ / static_cast<float>(kGyroCalBlocks);
+    restart_gyro_calibration();
+    if (!gyro_cal_done_) {
         gyro_cal_done_ = true;
-        const Vec3 a = accel_n_ > 0 ? accel_sum_ / static_cast<float>(accel_n_) : in_->accel;
         estimator_.reset_from_accel(a);
     }
 }

@@ -81,6 +81,7 @@ uint32_t g_tick = 0;
 uint32_t g_late = 0;        // tick arrived while the previous one was still reading
 uint32_t g_extra = 0;       // edges too soon after a tick to be a new sample: ignored
 uint32_t g_extra_min = ~0u, g_extra_max = 0;  // when they came, cycles after the tick
+uint32_t g_spikes = 0;      // edges whose pulse was already over: noise, ignored
 bool g_pending = false;     // a sample became ready during the previous read: run it next
 uint32_t g_drdy_edges = 0;
 float g_temp_c = 0.0f;
@@ -111,7 +112,7 @@ struct Snapshot {
     float temp_c = 0.0f;
     fc::Euler att;
     bool gyro_cal = false;
-    uint32_t late = 0, extra = 0, extra_min = 0, extra_max = 0, i2c_errors = 0, edges = 0;
+    uint32_t late = 0, spikes = 0, extra = 0, extra_min = 0, extra_max = 0, i2c_errors = 0, edges = 0;
 };
 Snapshot g_pub;
 volatile uint32_t g_pub_seq = 0;
@@ -180,6 +181,7 @@ void run_step(bool ok) {
         g_pub.att = g_fc.estimator().euler();
         g_pub.gyro_cal = g_fc.imu_calibrated();
         g_pub.late = g_late;
+        g_pub.spikes = g_spikes;
         g_pub.extra = g_extra;
         g_pub.extra_min = g_extra_min;
         g_pub.extra_max = g_extra_max;
@@ -434,7 +436,7 @@ void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
     }
     t.str(" lat=").fixed(static_cast<int32_t>(ns(w.exec_mean()) / 100u), 1);
     t.ch('/').fixed(static_cast<int32_t>(ns(w.exec_max) / 100u), 1).str("us");
-    t.str(" late=").u32(p.late).str(" extra=").u32(p.extra);
+    t.str(" late=").u32(p.late).str(" spikes=").u32(p.spikes).str(" extra=").u32(p.extra);
     if (p.extra) t.ch('@').u32(ns(p.extra_min) / 1000u).ch('-').u32(ns(p.extra_max) / 1000u).str("us");
     t.str(" i2c_err=").u32(p.i2c_errors);
     t.str(" edges=").u32(p.edges).ch('\n');
@@ -517,16 +519,22 @@ bool imu_try_init() {
 
 void mag_try_init() {  // blocking I2C: only while the IMU loop is not running
     static bool told = false;
-    board::g_i2c1.unstick();
     drv::Ist83xx::Model m = drv::Ist83xx::Model::None;
     drv::Ist83xx::Status st = drv::Ist83xx::Status::NoAnswer;
-    for (uint8_t addr : {drv::Ist83xx::kAddr8308, drv::Ist83xx::kAddr8310}) {
-        board::I2cRegBus bus(board::g_i2c1, addr);
-        m = drv::Ist83xx::identify(bus);
-        if (m == drv::Ist83xx::Model::None) continue;
-        st = g_mag.init(bus, m, &board::delay_ms);
-        g_mag_addr = addr;
-        break;
+    // Several tries: it sometimes misses the first one after a reset, and once the IMU runs there
+    // is no other chance.
+    int tries = 0;
+    while (st != drv::Ist83xx::Status::Ok && tries < 5) {
+        if (tries++ > 0) board::delay_ms(20);
+        board::g_i2c1.unstick();
+        for (uint8_t addr : {drv::Ist83xx::kAddr8308, drv::Ist83xx::kAddr8310}) {
+            board::I2cRegBus bus(board::g_i2c1, addr);
+            m = drv::Ist83xx::identify(bus);
+            if (m == drv::Ist83xx::Model::None) continue;
+            st = g_mag.init(bus, m, &board::delay_ms);
+            g_mag_addr = addr;
+            break;
+        }
     }
     if (st == drv::Ist83xx::Status::Ok) {
         g_mag_next_us = now_us() + 20000u;
@@ -537,6 +545,7 @@ void mag_try_init() {  // blocking I2C: only while the IMU loop is not running
     fc::Text<96> t;
     t.str("compass: ").str(drv::to_string(st));
     if (m != drv::Ist83xx::Model::None) t.str(", ").str(drv::to_string(m)).str(" at 0x").hex(g_mag_addr, 2);
+    if (tries > 1) t.str(" tries=").u32(static_cast<uint32_t>(tries));
     t.ch('\n');
     board::log_write(t.c_str());
 }
@@ -758,7 +767,9 @@ extern "C" void EXTI9_5_IRQHandler() {
     if (EXTI_D1->PR1 & EXTI_PR1_PR7) {
         EXTI_D1->PR1 = EXTI_PR1_PR7;
         ++g_drdy_edges;
-        if (g_source == TickSource::Drdy) tick();
+        // The gyro holds INT3 high for over 200 us; a spike picked up by the wire is gone by now.
+        if (!(GPIOE->IDR & (1u << 7))) ++g_spikes;
+        else if (g_source == TickSource::Drdy) tick();
     }
     __DSB();
 }
