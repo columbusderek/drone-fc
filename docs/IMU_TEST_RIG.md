@@ -321,5 +321,4 @@ bench mount is Derek's camera tripod, shared with the vision system's stereo hea
 interface: swap them as needed); rubber feet for flat-on-the-table use.
 
 Answered earlier: the Grove board has INT1–INT4 pads but no SPI pads (section 1); the GPS is the Holybro
-Micro M10 (u-blox M10 + IST8308; read the chip marking when it arrives, as Holybro's docs say
-IST8310).
+Micro M10 (u-blox M10 + IST8308, confirmed by its chip id).

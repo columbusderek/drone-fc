@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstring>
 #include <initializer_list>
 
@@ -519,13 +520,41 @@ TEST(drivers, ist83xx_faults) {
 TEST(drivers, ist83xx_decode) {
     Ist83xx m;
     fc::Vec3 g{9, 9, 9};
-    // x = +660 (0.5 G), y = -264 (-0.2 G), z = +528 (0.4 G up = -0.4 down).
+    // Chip x = +660 (0.5 G), y = -264 (-0.2 G), z = +528 (0.4 G).
     uint8_t raw[7] = {0x00, 0x94, 0x02, 0xF8, 0xFE, 0x10, 0x02};
     CHECK(!m.decode(raw, g));  // no new sample
     CHECK_NEAR(g.x, 9.0f, 0);
     raw[0] = 0x01;
     CHECK(m.decode(raw, g));
-    CHECK_NEAR(g.x, 0.5f, 1e-5);
-    CHECK_NEAR(g.y, -0.2f, 1e-5);
-    CHECK_NEAR(g.z, -0.4f, 1e-5);
+    CHECK_NEAR(g.x, -0.2f, 1e-5);  // forward = chip y
+    CHECK_NEAR(g.y, 0.5f, 1e-5);   // right = chip x
+    CHECK_NEAR(g.z, 0.4f, 1e-5);   // down = chip z
+}
+
+// Bench readings from the real Micro M10 (IST8308), uncalibrated: the mapping must put each
+// direction in the right quadrant.
+TEST(drivers, ist83xx_axes_on_micro_m10) {
+    struct Pose { float chip_ut[3]; float heading_deg; };
+    const Pose poses[] = {
+        {{-7.4f, 31.1f, 39.6f}, 0.0f},
+        {{-22.3f, 8.5f, 46.3f}, 90.0f},
+        {{-11.1f, -18.7f, 56.5f}, 180.0f},
+        {{28.8f, 3.0f, 41.8f}, 270.0f},
+    };
+    Ist83xx m;
+    for (const Pose& p : poses) {
+        uint8_t raw[7] = {0x01};
+        for (int i = 0; i < 3; ++i) {
+            const int16_t v = static_cast<int16_t>(p.chip_ut[i] * 13.2f);
+            raw[1 + 2 * i] = static_cast<uint8_t>(v & 0xFF);
+            raw[2 + 2 * i] = static_cast<uint8_t>((v >> 8) & 0xFF);
+        }
+        fc::Vec3 g{};
+        CHECK(m.decode(raw, g));
+        CHECK(g.z > 0.3f);  // the field points down in the northern hemisphere
+        float err = std::atan2(-g.y, g.x) * 57.29578f - p.heading_deg;
+        while (err < -180.0f) err += 360.0f;
+        while (err > 180.0f) err -= 360.0f;
+        CHECK(std::fabs(err) < 45.0f);
+    }
 }

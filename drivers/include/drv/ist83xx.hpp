@@ -34,9 +34,10 @@ public:
     // Gauss, body FRD. False if the status byte says there is no new sample.
     bool decode(const uint8_t raw[kDataLen], fc::Vec3& gauss) const;
 
-    // PX4: the sensor outputs x forward, y right, z up (so only z flips). How the chip sits on the
-    // Micro M10 relative to its arrow is NOT known yet: check on the bench, then set it here.
-    AxisMap axes = {{0, 1, 2}, {1, 1, -1}};
+    // Chip axes to body FRD for a Holybro Micro M10 with its arrow forward and antenna up. Checked on
+    // the bench with the IST8308 version (arrow N/E/S/W, then nose down): forward = chip y,
+    // right = chip x, down = chip z. NOT checked on an IST8310 module.
+    AxisMap axes = {{1, 0, 2}, {1, 1, 1}};
 
 private:
     Model model_ = Model::None;

@@ -52,9 +52,11 @@ Wiring: `docs/IMU_TEST_RIG.md` §3. Flash `fc_d1.bin` the same way as D0.
   rates, sets up UBX NAV-PVT at 5 Hz (RAM only) and starts over if the fixes stop for 3 s.
   `gps: silent` = nothing arrives; `bytes arrive but no answer` = its TX works, its RX wire does not.
 - **Compass (IST8308 at 0x0C or IST8310 at 0x0E, I2C1):** identified by chip id. Looked for only
-  until the IMU runs, so connect it and then reset. Axes on the module still to be checked.
-  Bus time: gyro + compass 477 us (measured with the accel chip as a stand-in: 50/s, 0 late samples
-  in 66 s), so it runs only in ticks that are not followed by the gyro's short 452 us interval.
+  until the IMU runs, so connect it and then reset. Derek's module has the IST8308; its axes were
+  checked on the bench (see `ist83xx.hpp`). Not calibrated: headings can be off by 30 deg.
+  Bus time with the GPS cable on the bus: gyro + compass 483 us, gyro + accel 457 us. Neither fits
+  the gyro's short 452 us interval, so both wait for the next tick there (before that change the
+  accel read made 100 samples a second late; after it, 3 in 8 minutes, cause not known).
 - **i-BUS** on USART6 RX (PC7), 115200, parsed byte by byte in the interrupt (`drv::IbusParser`).
 - **No motors:** the controller's motor commands go to a variable. A real radio can arm the
   controller logic, but no pin drives an ESC.

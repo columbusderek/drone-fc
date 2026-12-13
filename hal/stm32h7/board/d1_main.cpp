@@ -191,6 +191,7 @@ void run_step(bool ok) {
 }
 
 bool g_gyro_ok = false;  // this tick's gyro read succeeded
+bool g_accel_due = false;
 
 void on_temp(bool ok) {
     if (ok) g_temp_c = drv::Bmi088::temp_c(g_temp_raw);
@@ -214,12 +215,15 @@ void on_mag_trigger(bool ok) {
     run_step(g_gyro_ok);
 }
 
-// Starts the compass's next transfer if one is due and fits. Gyro + compass reads take ~480 us.
-// The gyro's only short interval (~452 us) follows its long one (~548 us), so skip that tick.
+// The gyro's only short interval (~452 us) follows its long one (~548 us). A gyro read plus an accel
+// (~457 us) or compass (~483 us) read does not fit in it, so those wait for the next tick.
+bool short_tick() { return g_interval > g_clk.sysclk_hz / 1000000u * 520u; }
+
+// Starts the compass's next transfer if one is due and fits.
 bool start_mag() {
     const uint32_t now = now_us();
     if (!g_mag_ok || static_cast<int32_t>(now - g_mag_next_us) < 0) return false;
-    if (g_interval > g_clk.sysclk_hz / 1000000u * 520u) return false;
+    if (short_tick()) return false;
     if (g_mag.needs_trigger() && !g_mag_triggered) {
         g_mag_triggered = true;
         g_mag_next_us = now + 10000u;  // a measurement takes 6 ms
@@ -245,8 +249,10 @@ void on_accel(bool ok) {
 
 void on_gyro(bool ok) {
     g_gyro_ok = ok;
-    if (g_tick % kAccelDiv == 0 &&
+    if (g_tick % kAccelDiv == 0) g_accel_due = true;
+    if (g_accel_due && !short_tick() &&
         board::g_i2c1.start_read(kAccAddr, drv::Bmi088::Acc::kData, g_acc_raw, 6, &on_accel)) {
+        g_accel_due = false;
         return;
     }
     if (g_tick % kTempDiv == kTempPhase &&
