@@ -106,8 +106,12 @@ After any failsafe disarm the arm switch must be cycled.
 holding the last values, unless the transmitter's failsafe is set. Set the radio failsafe so the
 arm channel (5) goes to the **middle, 1500** and the throttle (3) to low on signal loss. 1500 disarms,
 and SWA can only send 1000 or 2000, so the firmware can tell signal loss from the pilot's switch.
-Bench check 2026-12-13 with the first setting (arm channel to 1000): transmitter off, throttle went
-1657 -> 1006 and arm 2000 -> 1000 within a second, frames kept coming. To repeat with 1500. The 250 ms frame timeout covers a dead receiver or cable.
+Bench check 2026-12-13 (`fc_d1`, no motors), transmitter switched off while armed at 57 % throttle:
+throttle 1577 -> 1006, arm 2000 -> 1502, controller disarmed within the same 1 s log line; the receiver
+kept sending frames. Transmitter back on: stayed disarmed, then armed only on a real SWA off -> on.
+The link returning directly with SWA on was not seen on the bench (the arm channel came back at
+1000); that case is covered by the unit tests only. Radio: ch1 roll, 2 pitch, 3 throttle, 4 yaw,
+5 arm (SWA), 6 mode (SWB). The 250 ms frame timeout covers a dead receiver or cable.
 
 ## Measured on the NUCLEO-H753ZI (D0, 2026-12-09)
 
