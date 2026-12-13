@@ -4,6 +4,9 @@
 //  * Arm only on an off -> on edge of the arm switch, with throttle low, RC valid, sensors
 //    healthy, the IMU calibrated and no disarming failsafe active. A switch that is already
 //    on (at boot, after a failsafe, or when throttle was high) must be cycled off first.
+//  * "Off" must be SEEN: a good, fresh frame with the switch in its off position. Anything else
+//    that is not "on" (signal-loss value, bad frame, no receiver) disarms but does not count as
+//    off, so the link coming back with the switch on cannot arm.
 //  * The disarm switch always wins: switch off disarms, whatever else is happening.
 //  * A disarming failsafe (RC loss, gyro fault, loop overrun, motor fault) disarms.
 //
@@ -32,7 +35,8 @@ enum class ArmRefusal : uint8_t {
 };
 
 struct ArmingInputs {
-    bool arm_switch = false;
+    bool arm_switch = false;      // on; anything else disarms
+    bool arm_switch_off = false;  // seen off in a good, fresh frame: allows the next arming
     float throttle = 0.0f;  // 0..1
     bool rc_valid = false;
     bool sensors_healthy = false;

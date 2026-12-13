@@ -9,6 +9,7 @@ using namespace fc;
 static ArmingInputs good(bool sw, float thr = 0.0f) {
     ArmingInputs in;
     in.arm_switch = sw;
+    in.arm_switch_off = !sw;
     in.throttle = thr;
     in.rc_valid = true;
     in.sensors_healthy = true;
@@ -402,4 +403,77 @@ TEST(disarm_path, bad_mixer_geometry_refuses_to_arm) {
     b.arm();
     CHECK(!b.fc.armed());
     CHECK(b.motors_zero());
+}
+
+// ---------------------------------------------------------------- no surprise arming
+//
+// Arming needs the switch SEEN off in a good, fresh frame, then on. "No information" (link lost,
+// bad frame, no receiver yet) must never count as off: the link coming back with the switch on
+// and the throttle low would then look like the pilot arming.
+
+// The receiver's signal-loss setting puts the arm channel in the middle (1500), a value the
+// real two-position switch cannot send.
+static void arm_channel(Bench& b, uint16_t us) { b.in.rc.ch[4] = us; }
+
+static void expect_arms_only_after_cycle(Bench& b) {
+    b.set_rc(0.0f, true);
+    b.run_ms(300);
+    CHECK(!b.fc.armed());
+    CHECK(b.motors_zero());
+    b.set_rc(0.0f, false);  // a real off, then on: arms as usual
+    b.run_ms(100);
+    b.set_rc(0.0f, true);
+    b.run_ms(50);
+    CHECK(b.fc.armed());
+}
+
+TEST(no_surprise_arming, signal_loss_value_disarms_in_the_same_step) {
+    Bench b;
+    b.arm();
+    b.set_rc(0.5f, true);
+    b.run_ms(50);
+    CHECK(b.fc.armed());
+    arm_channel(b, 1500);
+    b.step();
+    CHECK(!b.fc.armed());
+    CHECK(b.motors_zero());
+}
+
+TEST(no_surprise_arming, signal_back_with_switch_on) {
+    Bench b;
+    b.arm();
+    CHECK(b.fc.armed());
+    arm_channel(b, 1500);
+    b.run_ms(2000);
+    CHECK(!b.fc.armed());
+    expect_arms_only_after_cycle(b);
+}
+
+TEST(no_surprise_arming, bad_frame_then_switch_on) {
+    Bench b;
+    b.arm();
+    CHECK(b.fc.armed());
+    b.in.rc.ch[0] = 0;  // out of range: the whole frame is invalid
+    b.run_ms(50);
+    CHECK(!b.fc.armed());
+    expect_arms_only_after_cycle(b);
+}
+
+TEST(no_surprise_arming, receiver_appears_late_with_switch_on) {
+    Bench b;
+    b.in.rc.count = 0;
+    b.run_ms(1500);  // calibrated and healthy, but no receiver yet
+    CHECK(b.fc.imu_calibrated());
+    expect_arms_only_after_cycle(b);
+}
+
+TEST(no_surprise_arming, frames_stop_with_switch_off_and_return_with_it_on) {
+    Bench b;
+    b.set_rc(0.0f, false);
+    b.run_ms(1200);
+    b.rc_alive = false;
+    b.run_ms(1000);
+    CHECK((b.fc.failsafe_flags() & kFsRcLoss) != 0);
+    b.rc_alive = true;
+    expect_arms_only_after_cycle(b);
 }

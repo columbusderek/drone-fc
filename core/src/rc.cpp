@@ -27,6 +27,7 @@ RcCommand decode_rc(const RcFrame& f, const RcMap& m) {
                             static_cast<float>(m.max_us - m.min_us),
                         0.0f, 1.0f);
     c.arm_switch = f.ch[m.arm] >= m.switch_high_us;
+    c.arm_switch_off = f.ch[m.arm] <= m.switch_low_us;
     c.mode = f.ch[m.mode] >= m.switch_high_us ? FlightMode::Angle : FlightMode::Rate;
     c.valid = true;
     return c;

@@ -224,6 +224,7 @@ void FlightController::rc_update() {
 
     ArmingInputs ai;
     ai.arm_switch = rc_.valid && rc_.arm_switch;
+    ai.arm_switch_off = rc_.valid && rc_.arm_switch_off && (failsafe_.flags() & kFsRcLoss) == 0;
     ai.throttle = rc_.throttle;
     ai.rc_valid = rc_.valid && (failsafe_.flags() & kFsRcLoss) == 0;
     const float a = in_->accel.norm();

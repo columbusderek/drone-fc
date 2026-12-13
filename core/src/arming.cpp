@@ -3,10 +3,11 @@
 namespace fc {
 
 void Arming::update(const ArmingInputs& in) {
-    // Disarm rules first; the switch always wins.
+    // Disarm rules first; the switch always wins. Not "on" is enough to disarm; only a switch
+    // really seen off allows the next arming.
     if (!in.arm_switch) {
         disarm(DisarmReason::Switch);
-        switch_was_off_ = true;
+        switch_was_off_ = in.arm_switch_off;
         refusal_ = ArmRefusal::None;
         return;
     }

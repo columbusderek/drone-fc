@@ -22,7 +22,10 @@ struct RcMap {
     uint8_t arm = 4;   // two-position switch: high = arm request, low = DISARM
     uint8_t mode = 5;  // low = rate, high = angle
     uint16_t min_us = 1000, mid_us = 1500, max_us = 2000;
-    uint16_t switch_high_us = 1700;  // above this counts as switch on
+    uint16_t switch_high_us = 1700;  // at or above this counts as switch on
+    // At or below this the arm switch is really off. In between is no position of a two-way
+    // switch: the receiver sends it on signal loss (its failsafe value for this channel, 1500).
+    uint16_t switch_low_us = 1300;
     uint16_t deadband_us = 5;
     // Values outside [valid_min_us, valid_max_us] mark the frame invalid.
     uint16_t valid_min_us = 875, valid_max_us = 2125;
@@ -31,7 +34,8 @@ struct RcMap {
 struct RcCommand {
     float roll = 0, pitch = 0, yaw = 0;  // -1..1
     float throttle = 0;                  // 0..1
-    bool arm_switch = false;             // false = disarm position
+    bool arm_switch = false;             // false = disarm
+    bool arm_switch_off = false;         // switch seen in its off position (not just "not on")
     FlightMode mode = FlightMode::Rate;
     bool valid = false;                  // frame passed range checks
 };

@@ -83,6 +83,10 @@ in rad/s.
 - **Arming** (`arming.*`): only on an off→on edge of the arm switch, with throttle ≤ 5 %, RC valid,
   sensors healthy, IMU calibrated, no disarming failsafe. A refused attempt consumes the edge (no
   surprise arming when the throttle comes down later). A switch already on at boot never arms.
+- **"Off" must be seen** (2026-12-13): the edge only counts if the switch was read at 1300 or below in
+  a good, fresh frame. Anything else that is not "on" (the signal-loss value, a bad frame, no receiver
+  yet, a dead link) disarms but does not prepare the next arming, so a link that comes back with the
+  switch on and the throttle low cannot arm. Tests: `no_surprise_arming`.
 - **Disarm switch always wins**: checked first in every step straight from the raw channel, and
   again in the 100 Hz arming update.
 - **Failsafes** (`failsafe.*`), testing-stage policy:
@@ -100,8 +104,10 @@ After any failsafe disarm the arm switch must be cycled.
 
 **Receiver note for D1:** the FS-iA6B keeps sending i-BUS frames after the radio link drops,
 holding the last values, unless the transmitter's failsafe is set. Set the radio failsafe so the
-arm channel goes to the disarm position (and throttle to low) on signal loss, and check on the
-bench that this disarms. The 250 ms frame timeout covers a dead receiver or cable.
+arm channel (5) goes to the **middle, 1500** and the throttle (3) to low on signal loss. 1500 disarms,
+and SWA can only send 1000 or 2000, so the firmware can tell signal loss from the pilot's switch.
+Bench check 2026-12-13 with the first setting (arm channel to 1000): transmitter off, throttle went
+1657 -> 1006 and arm 2000 -> 1000 within a second, frames kept coming. To repeat with 1500. The 250 ms frame timeout covers a dead receiver or cable.
 
 ## Measured on the NUCLEO-H753ZI (D0, 2026-12-09)
 
@@ -123,7 +129,7 @@ estimator and the failsafe checks.
 
 ## Measured so far (PC, 2026-12-06)
 
-- Unit tests: 78 cases in 12 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry).
+- Unit tests: 83 cases in 13 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry).
 - `FlightController::step()` on the PC: 0.34 µs mean, p99 0.7 µs (`fc_sim --bench 120`). On the
   H7 expect something like 10–40× that; measure with the DWT cycle counter in D0.
 - Cortex-M7 link check: 14.6 kB text, 1.9 kB data, no heap, no exception runtime.
