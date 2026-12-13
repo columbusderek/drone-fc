@@ -32,6 +32,9 @@ class CubeSpec:
     # target->flange transform comes from registration (plan Step 4), not from this number.
     centre_in_holder_m: tuple = (0.0, 0.0, -0.0784)
     verified: bool = False   # True once the printed marker size was measured
+    # Measured corner positions {marker id: 4 x 3 m, cube frame} from tools/calibrate_cube.py; None = as drawn.
+    # The labels were stuck on by hand (found 2026-12-13: up to 0.45 mm and 0.7 deg off the face centre).
+    measured_corners_m: dict = None
 
     @classmethod
     def load(cls, path):
@@ -45,7 +48,12 @@ class CubeSpec:
         return cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, self.dictionary))
 
     def corners(self):
-        """{marker id: (4,3) corner positions in the cube frame}, OpenCV corner order."""
+        """{marker id: (4,3) corner positions in the cube frame}, OpenCV corner order; measured if known."""
+        if self.measured_corners_m:
+            return {int(i): np.array(c, float) for i, c in self.measured_corners_m.items()}
+        return self.nominal_corners()
+
+    def nominal_corners(self):
         out = {}
         h = self.marker_m / 2
         for face, (n, up) in FACES.items():

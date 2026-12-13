@@ -111,6 +111,41 @@ class Track(unittest.TestCase):
             self.assertLess(np.degrees(geom.rotation_angle(p.T_left_target[:3, :3].T @ T[:3, :3])), 0.3)
             self.assertLess(p.rms_px, 0.5)
 
+    def test_measured_labels(self):
+        """Labels off their drawn place: found from synthetic views, and used by the tracker."""
+        from tools.calibrate_cube import fit, moved, residuals
+        rig, spec = real_rig(), CubeSpec()
+        nominal = spec.nominal_corners()
+        rng = np.random.default_rng(5)
+        truth = moved(nominal, np.c_[rng.normal(0, np.radians(.4), (5, 3)), rng.normal(0, .0003, (5, 3))])
+        views, dets = [], []
+        for _ in range(120):
+            T = cube_pose(rng.uniform(.45, .6), *rng.uniform(-180, 180, 3))
+            d = []
+            for Tc, K, dist in ((T, rig.K_l, rig.d_l), (rig.T_rl @ T, rig.K_r, rig.d_r)):
+                e = {}
+                for i, c in truth.items():
+                    cen = geom.apply(Tc, c).mean(0)
+                    if -(Tc[:3, :3] @ _outward(c)) @ cen / np.linalg.norm(cen) > .25:
+                        e[i] = geom.project(K, dist, Tc, c) + rng.normal(0, .05, (4, 2))
+                d.append(e)
+            g = set(d[0]) & set(d[1])
+            if len(g) >= 2:
+                views.append(dict(l={i: d[0][i] for i in g}, r={i: d[1][i] for i in g}))
+                dets.append(d)
+        self.assertGreater(len(views), 30)
+        tr = CubeTracker(spec, rig)
+        before = np.median(residuals(tr, nominal, views))
+        best = moved(nominal, fit(tr, nominal, views))
+        self.assertLess(np.median(residuals(tr, best, views)), .1)
+        self.assertGreater(before, .3)
+        spec = CubeSpec(measured_corners_m={str(i): c.tolist() for i, c in best.items()})
+        tr = CubeTracker(spec, rig)
+        self.assertGreater(tr.joint_gate_px, 1.0)
+        p = tr.estimate(None, None, dets=dets[0])
+        self.assertTrue(p.ok)
+        self.assertGreaterEqual(len(p.ids_l), 2)
+
     def test_no_markers(self):
         tr = CubeTracker(S, real_rig())
         img = np.full((800, 1280), 100, np.uint8)

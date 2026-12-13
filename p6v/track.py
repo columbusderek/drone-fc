@@ -74,7 +74,8 @@ def _kabsch(A, B):
 
 
 class CubeTracker:
-    def __init__(self, spec, rig, min_view_cos=0.15, marker_gate_px=1.0, stereo_only=True, allow_mono=False):
+    def __init__(self, spec, rig, min_view_cos=0.15, marker_gate_px=None, stereo_only=True, allow_mono=False,
+                 joint_gate_px=None):
         self.spec, self.rig = spec, rig
         # One eye alone measures depth ~50x worse (one live frame 5.5 mm off): not a valid pose unless asked.
         self.allow_mono = allow_mono
@@ -82,7 +83,12 @@ class CubeTracker:
         # A marker seen by both eyes whose own four corners do not fit the model square within this RMS
         # is left out while another good marker is in view (2026-12-05: a shaded, off-centre label on
         # the -y face fitted at ~2 px and tripled the depth scatter).
-        self.marker_gate_px = marker_gate_px
+        # joint_gate_px: the same for a marker's misfit in the fit of all markers together.  With labels placed
+        # as drawn the joint misfit sat at ~1 px, the gate, and markers flickered in and out (2026-12-13: 6 of 18
+        # loop goals lost); with measured labels it is ~0.6 px and both gates can stand clear of it.
+        measured = bool(getattr(spec, 'measured_corners_m', None))
+        self.marker_gate_px = marker_gate_px if marker_gate_px is not None else 1.3 if measured else 1.0
+        self.joint_gate_px = joint_gate_px if joint_gate_px is not None else 1.5 if measured else self.marker_gate_px
         self.model = spec.corners()                     # {id: (4,3)} in the cube frame
         self.min_view_cos = min_view_cos                 # drop faces seen too edge-on (bad corners)
         self.P1 = np.hstack([np.eye(3), np.zeros((3, 1))])
@@ -224,9 +230,15 @@ class CubeTracker:
         while len(dl2) + len(dr2) > 1:                      # prune the worst marker (either eye) over the gate
             worst = max(((eye, i, self._marker_rms(T, eye, i, d)) for eye, d in (('L', dl2), ('R', dr2)) for i in d),
                         key=lambda w: w[2])
-            if worst[2] <= self.marker_gate_px:
+            if worst[2] <= self.joint_gate_px:
                 break
-            (dl2 if worst[0] == 'L' else dr2).pop(worst[1])
+            if self.stereo_only and set(dl2) & set(dr2):
+                if len(set(dl2) | set(dr2)) == 1:           # the last marker: keep both eyes, the residual will tell
+                    break
+                dl2.pop(worst[1], None)                     # out of both eyes: one eye's leftover is no use
+                dr2.pop(worst[1], None)
+            else:
+                (dl2 if worst[0] == 'L' else dr2).pop(worst[1])
             T, r = self.refine(T, dl2, dr2)
         e = np.hypot(r[0::2], r[1::2])
         rms = float(np.sqrt(np.mean(e ** 2)))
