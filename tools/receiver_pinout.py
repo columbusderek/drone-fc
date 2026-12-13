@@ -5,7 +5,8 @@ Usage: python tools/receiver_pinout.py
 
 Port positions: FlySky FS-iA6B user manual (2024-03-27), receiver overview drawing.
 Pin spacing and plug keying: cad/flysky ia6b.stp.
-PRESUMED, not in the manual: the order of signal / + / - in every port. + in the middle is the
+Not in the manual: the order of signal / + / - in the ports. Derek checked the i-BUS SERVO port on
+the real receiver with a meter (2026-12-13) and it is as drawn. Where the drawing came from: + in the middle is the
 servo-plug convention; signal at the outer end of i-BUS SERVO comes from one Arduino example
 (github.com/mckirkus/iBusFlySkyIA6B). The sheet tells the reader to check with a meter.
 """
@@ -88,8 +89,8 @@ def receiver():
     text(FX - 12, f(0, 2.65)[1] + 4, "SENS", 12, "#777", "700", "end")
     ax, ay = f(8.04, 3.6)
     add(f'<path d="M {FX - 8},{f(0, 2.65)[1]} L {f(4.6, 0)[0]},{f(0, 2.65)[1]}" stroke="#777" stroke-width="1.5"/>')
-    text(FX, yb + 58, "Port positions are from FlySky's manual. The S / + / − order is PRESUMED:", 12, "#b71c1c", "700")
-    text(FX, yb + 75, "the manual doesn't give it. Check it with the meter first (below).", 12, "#b71c1c", "700")
+    text(FX, yb + 58, "Port positions are from FlySky's manual. The i-BUS SERVO order (S / + / −)", 12, "#2e7d32", "700")
+    text(FX, yb + 75, "was confirmed with a meter on our receiver, 2026-12-13. Recheck on any other unit.", 12, "#2e7d32", "700")
 
 
 # ---- Nucleo sockets ---------------------------------------------------------------------

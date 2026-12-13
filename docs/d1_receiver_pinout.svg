@@ -82,8 +82,8 @@
 <text x="604.0" y="593.6" font-size="12" fill="#333" font-weight="normal" text-anchor="start">− row</text>
 <text x="58.0" y="407.0" font-size="12" fill="#777" font-weight="700" text-anchor="end">SENS</text>
 <path d="M 62,403.0 L 162.0,403.0" stroke="#777" stroke-width="1.5"/>
-<text x="70.0" y="708.0" font-size="12" fill="#b71c1c" font-weight="700" text-anchor="start">Port positions are from FlySky's manual. The S / + / − order is PRESUMED:</text>
-<text x="70.0" y="725.0" font-size="12" fill="#b71c1c" font-weight="700" text-anchor="start">the manual doesn't give it. Check it with the meter first (below).</text>
+<text x="70.0" y="708.0" font-size="12" fill="#2e7d32" font-weight="700" text-anchor="start">Port positions are from FlySky's manual. The i-BUS SERVO order (S / + / −)</text>
+<text x="70.0" y="725.0" font-size="12" fill="#2e7d32" font-weight="700" text-anchor="start">was confirmed with a meter on our receiver, 2026-12-13. Recheck on any other unit.</text>
 <rect x="790.0" y="330.0" width="500.0" height="400.0" rx="12" fill="#f4f4f2" stroke="#9e9e9e" stroke-width="1.5"/>
 <text x="1040.0" y="168.0" font-size="16" fill="#333" font-weight="700" text-anchor="middle">NUCLEO-H753ZI, top half, ST-LINK USB end up</text>
 <text x="1040.0" y="188.0" font-size="12" fill="#555" font-weight="normal" text-anchor="middle">black sockets only; CN9 and CN10 are further down</text>
