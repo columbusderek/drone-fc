@@ -14,7 +14,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "d1_stage1_wiring.svg"
-W, H = 1480, 1120
+W, H = 1480, 1400
 svg = []
 add = svg.append
 
@@ -33,9 +33,9 @@ def rect(x, y, w, h, fill, stroke="#9e9e9e", rx=4, sw=1.2, dash=""):
 # ---- geometry ----------------------------------------------------------------------------
 P = 22                  # pin pitch on the drawing
 Y1 = 214                # y of row 1 (pins 1-2)
-ROWS = 23               # rows drawn (pins 1..46)
+ROWS = 35               # rows of bare holes (pins 1..70): the whole board
 BX0, BX1 = 470, 1010    # board outline
-BY0, BY1 = 150, Y1 + ROWS * P + 22
+BY0, BY1 = 150, Y1 + ROWS * P + 60
 
 # Column x positions. CN11: odd = outer (left). CN12: even = outer (right).
 CN11 = {"odd": 500, "even": 500 + P}
@@ -44,8 +44,9 @@ CN12 = {"odd": 980 - P, "even": 980}
 # (Arduino D15, D14, AREF, GND, D13..) column is its outer one.
 CN8 = {"odd": 566, "even": 566 + P, "row1": 5}     # CN8 row 1 lines up with CN11 row 5
 CN7 = {"odd": 892, "even": 892 + P, "row1": 2}     # CN7 row 1 lines up with CN12 row 2
+CN9 = {"odd": 566, "even": 566 + P, "row1": 14}    # below CN8 after a small gap
 CN10 = {"odd": 892, "even": 892 + P, "row1": 12.6}  # below CN7 after a small gap
-ZIO = {"CN7": CN7, "CN8": CN8, "CN10": CN10}
+ZIO = {"CN7": CN7, "CN8": CN8, "CN9": CN9, "CN10": CN10}
 
 
 def ry(row):
@@ -77,18 +78,26 @@ WIRES = [
 ]
 USED = {w[3]: w for w in WIRES}
 
-GND_PINS = {("CN8", 13), ("CN10", 5), ("CN10", 17), ("CN10", 22)}
+GND_PINS = {("CN8", 13), ("CN10", 5), ("CN10", 17), ("CN10", 22), ("CN10", 27),
+            ("CN9", 12), ("CN9", 23)}
 
 
 def board():
     rect(BX0, BY0, BX1 - BX0, BY1 - BY0, "#f4f4f2", "#9e9e9e", 12, 1.5)
-    rect(708, 126, 64, 30, "#cfd8dc", "#78909c", 3)
-    text(740, 118, "ST-LINK USB (cable here)", 12, "#455a64", "600", "middle")
+    rect(872, 126, 64, 30, "#cfd8dc", "#78909c", 3)
+    text(904, 118, "ST-LINK USB (cable here)", 12, "#455a64", "600", "middle")
     text(740, 176, "NUCLEO-H753ZI · top view · ST-LINK end up", 13, "#333", "600", "middle")
     text(740, 194, "pin 1 of CN7 and CN8 is at this end", 11, "#666", anchor="middle")
-    # board continues
-    text(740, BY1 - 8, "… board continues to the Ethernet / user USB end …", 11, "#888",
-         anchor="middle")
+    # landmarks at the far end, from a photo of the board
+    for x, w, lab in ((665, 60, "user USB"), (848, 92, "Ethernet")):
+        rect(x, BY1 - 34, w, 46, "#cfd8dc", "#78909c", 3)
+        text(x + w / 2, BY1 - 8, lab, 11, "#455a64", "600", "middle")
+    for x, col, lab in ((530, "#1e88e5", "blue button"), (978, "#212121", "black button")):
+        add(f'<circle cx="{x}" cy="{BY1 - 28}" r="9" fill="{col}"/>')
+        text(x, BY1 - 6, lab, 10, "#555", anchor="middle")
+    rect(676, ry(13), 128, 128, "#424242", "#212121", 4)
+    text(740, ry(13) + 60, "STM32H753", 13, "#fff", "600", "middle")
+    text(740, ry(13) + 78, "(big square chip)", 10, "#ddd", anchor="middle")
 
     for name, cols, left in (("CN11", CN11, True), ("CN12", CN12, False)):
         x0 = min(cols.values()) - 11
@@ -100,7 +109,7 @@ def board():
                 add(f'<circle cx="{x}" cy="{ry(row)}" r="4.5" fill="#fff" stroke="#c9a227" '
                     f'stroke-width="2"/>')
 
-    for name, n_rows in (("CN8", 8), ("CN7", 10), ("CN10", 11)):
+    for name, n_rows in (("CN8", 8), ("CN7", 10), ("CN9", 15), ("CN10", 17)):
         z = ZIO[name]
         x0, y0 = z["odd"] - 11, ry(z["row1"]) - 11
         rect(x0, y0, 2 * P, n_rows * P, "#263238", "#263238", 3)
@@ -114,11 +123,11 @@ def board():
                 fill = "#8d6e63" if (name, pin) in GND_PINS else "#000"
                 add(f'<rect x="{x - 4}" y="{y - 4}" width="8" height="8" fill="{fill}" '
                     f'stroke="#90a4ae" stroke-width="1"/>')
-        left = name == "CN8"
+        left = name in ("CN8", "CN9")
         tx, anc = (x0 + 2 * P + 8, "start") if left else (x0 - 8, "end")
         ty = y0 + (12 if left else 7 * P + 8 if name == "CN7" else 4 * P)
         text(tx, ty, name, 16, "#263238", "700", anc)
-        text(tx, ty + 15, "black socket", 11, "#263238", "600", anc)
+        text(tx, ty + 15, "not used yet" if name == "CN9" else "black socket", 11, "#263238", "600", anc)
         for w in WIRES:
             if w[3][0] == name:
                 y = zio_xy(name, w[3][1])[1]
@@ -217,7 +226,7 @@ def draw_wires(gpins, int_pin, rpins):
 
 
 def table():
-    x0, y0 = 40, 836
+    x0, y0 = 40, 1138
     text(x0, y0, "Wire list", 16, "#222", "700")
     heads = ("#", "From", "Socket pin", "Where to count (from the ST-LINK end)", "Signal")
     xs = (x0, x0 + 26, x0 + 128, x0 + 205, x0 + 418)
@@ -234,7 +243,7 @@ def table():
 
 
 def notes():
-    x0, y0 = 630, 836
+    x0, y0 = 630, 1138
     rect(x0 - 10, y0 - 22, 440, 252, "#fffde7", "#f9a825", 6, 1.2)
     lines = [
         ("Before you start", True),
@@ -256,7 +265,7 @@ def notes():
 
 
 def legend():
-    x0, y0 = 1100, 836
+    x0, y0 = 1100, 1138
     text(x0, y0, "Key", 13, "#222", "700")
     items = [
         ('<rect x="{x}" y="{y}" width="14" height="14" fill="#c62828" stroke="#fff"/>', "socket hole to use (wire colour)"),

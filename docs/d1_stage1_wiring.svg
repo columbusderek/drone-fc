@@ -1,14 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1120" viewBox="0 0 1480 1120" font-family="Segoe UI, Helvetica, Arial, sans-serif">
-<rect width="1480" height="1120" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1400" viewBox="0 0 1480 1400" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="1480" height="1400" fill="#ffffff"/>
 <text x="40.0" y="44.0" font-size="22" fill="#111" font-weight="700" text-anchor="start">D1 stage 1 wiring: Grove BMI088 + FS-iA6B receiver → NUCLEO-H753ZI</text>
 <text x="40.0" y="68.0" font-size="13" fill="#444" font-weight="normal" text-anchor="start">Seven wires, plus two optional. Everything plugs into the black sockets. No motors, no ESC. Everything runs from the ST-LINK USB.</text>
-<rect x="470.0" y="150.0" width="540.0" height="592.0" rx="12" fill="#f4f4f2" stroke="#9e9e9e" stroke-width="1.5"/>
-<rect x="708.0" y="126.0" width="64.0" height="30.0" rx="3" fill="#cfd8dc" stroke="#78909c" stroke-width="1.2"/>
-<text x="740.0" y="118.0" font-size="12" fill="#455a64" font-weight="600" text-anchor="middle">ST-LINK USB (cable here)</text>
+<rect x="470.0" y="150.0" width="540.0" height="894.0" rx="12" fill="#f4f4f2" stroke="#9e9e9e" stroke-width="1.5"/>
+<rect x="872.0" y="126.0" width="64.0" height="30.0" rx="3" fill="#cfd8dc" stroke="#78909c" stroke-width="1.2"/>
+<text x="904.0" y="118.0" font-size="12" fill="#455a64" font-weight="600" text-anchor="middle">ST-LINK USB (cable here)</text>
 <text x="740.0" y="176.0" font-size="13" fill="#333" font-weight="600" text-anchor="middle">NUCLEO-H753ZI · top view · ST-LINK end up</text>
 <text x="740.0" y="194.0" font-size="11" fill="#666" font-weight="normal" text-anchor="middle">pin 1 of CN7 and CN8 is at this end</text>
-<text x="740.0" y="734.0" font-size="11" fill="#888" font-weight="normal" text-anchor="middle">… board continues to the Ethernet / user USB end …</text>
-<rect x="489.0" y="203.0" width="44.0" height="506.0" rx="3" fill="#fafafa" stroke="#bdbdbd" stroke-width="1.2"/>
+<rect x="665.0" y="1010.0" width="60.0" height="46.0" rx="3" fill="#cfd8dc" stroke="#78909c" stroke-width="1.2"/>
+<text x="695.0" y="1036.0" font-size="11" fill="#455a64" font-weight="600" text-anchor="middle">user USB</text>
+<rect x="848.0" y="1010.0" width="92.0" height="46.0" rx="3" fill="#cfd8dc" stroke="#78909c" stroke-width="1.2"/>
+<text x="894.0" y="1036.0" font-size="11" fill="#455a64" font-weight="600" text-anchor="middle">Ethernet</text>
+<circle cx="530" cy="1016" r="9" fill="#1e88e5"/>
+<text x="530.0" y="1038.0" font-size="10" fill="#555" font-weight="normal" text-anchor="middle">blue button</text>
+<circle cx="978" cy="1016" r="9" fill="#212121"/>
+<text x="978.0" y="1038.0" font-size="10" fill="#555" font-weight="normal" text-anchor="middle">black button</text>
+<rect x="676.0" y="478.0" width="128.0" height="128.0" rx="4" fill="#424242" stroke="#212121" stroke-width="1.2"/>
+<text x="740.0" y="538.0" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">STM32H753</text>
+<text x="740.0" y="556.0" font-size="10" fill="#ddd" font-weight="normal" text-anchor="middle">(big square chip)</text>
+<rect x="489.0" y="203.0" width="44.0" height="770.0" rx="3" fill="#fafafa" stroke="#bdbdbd" stroke-width="1.2"/>
 <text x="489.0" y="196.0" font-size="11" fill="#777" font-weight="600" text-anchor="start">CN11: bare holes, not used</text>
 <circle cx="500" cy="214" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
 <circle cx="522" cy="214" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
@@ -56,7 +66,31 @@
 <circle cx="522" cy="676" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
 <circle cx="500" cy="698" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
 <circle cx="522" cy="698" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
-<rect x="947.0" y="203.0" width="44.0" height="506.0" rx="3" fill="#fafafa" stroke="#bdbdbd" stroke-width="1.2"/>
+<circle cx="500" cy="720" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="720" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="742" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="742" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="764" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="764" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="786" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="786" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="808" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="808" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="830" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="830" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="852" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="852" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="874" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="874" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="896" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="896" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="918" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="918" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="940" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="940" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="500" cy="962" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="522" cy="962" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<rect x="947.0" y="203.0" width="44.0" height="770.0" rx="3" fill="#fafafa" stroke="#bdbdbd" stroke-width="1.2"/>
 <text x="991.0" y="196.0" font-size="11" fill="#777" font-weight="600" text-anchor="end">CN12: bare holes, not used</text>
 <circle cx="958" cy="214" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
 <circle cx="980" cy="214" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
@@ -104,6 +138,30 @@
 <circle cx="980" cy="676" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
 <circle cx="958" cy="698" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
 <circle cx="980" cy="698" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="720" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="720" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="742" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="742" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="764" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="764" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="786" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="786" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="808" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="808" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="830" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="830" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="852" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="852" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="874" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="874" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="896" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="896" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="918" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="918" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="940" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="940" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="958" cy="962" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<circle cx="980" cy="962" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
 <rect x="555.0" y="291.0" width="44.0" height="176.0" rx="3" fill="#263238" stroke="#263238" stroke-width="1.2"/>
 <rect x="562" y="298" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
 <rect x="584" y="298" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
@@ -153,7 +211,40 @@
 <text x="873.0" y="240.0" font-size="11" fill="#222" font-weight="700" text-anchor="end">D15 2</text>
 <text x="873.0" y="350.0" font-size="11" fill="#222" font-weight="700" text-anchor="end">D21 11</text>
 <text x="873.0" y="306.0" font-size="11" fill="#222" font-weight="700" text-anchor="end">GND 8</text>
-<rect x="881.0" y="458.2" width="44.0" height="242.0" rx="3" fill="#263238" stroke="#263238" stroke-width="1.2"/>
+<rect x="555.0" y="489.0" width="44.0" height="330.0" rx="3" fill="#263238" stroke="#263238" stroke-width="1.2"/>
+<rect x="562" y="496" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="496" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="518" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="518" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="540" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="540" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="562" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="562" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="584" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="584" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="606" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="606" width="8" height="8" fill="#8d6e63" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="628" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="628" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="650" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="650" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="672" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="672" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="694" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="694" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="716" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="716" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="738" width="8" height="8" fill="#8d6e63" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="738" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="760" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="760" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="782" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="782" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="562" y="804" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="584" y="804" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<text x="607.0" y="501.0" font-size="16" fill="#263238" font-weight="700" text-anchor="start">CN9</text>
+<text x="607.0" y="516.0" font-size="11" fill="#263238" font-weight="600" text-anchor="start">not used yet</text>
+<rect x="881.0" y="458.2" width="44.0" height="374.0" rx="3" fill="#263238" stroke="#263238" stroke-width="1.2"/>
 <rect x="888" y="465.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
 <rect x="910" y="465.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
 <rect x="888" y="487.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
@@ -176,6 +267,18 @@
 <rect x="907" y="660.2" width="14" height="14" fill="#c2185b" stroke="#fff" stroke-width="1.5"/>
 <rect x="888" y="685.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
 <rect x="910" y="685.2" width="8" height="8" fill="#8d6e63" stroke="#90a4ae" stroke-width="1"/>
+<rect x="888" y="707.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="910" y="707.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="888" y="729.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="910" y="729.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="888" y="751.2" width="8" height="8" fill="#8d6e63" stroke="#90a4ae" stroke-width="1"/>
+<rect x="910" y="751.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="888" y="773.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="910" y="773.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="888" y="795.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="910" y="795.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="888" y="817.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
+<rect x="910" y="817.2" width="8" height="8" fill="#000" stroke="#90a4ae" stroke-width="1"/>
 <text x="873.0" y="546.2" font-size="16" fill="#263238" font-weight="700" text-anchor="end">CN10</text>
 <text x="873.0" y="561.2" font-size="11" fill="#263238" font-weight="600" text-anchor="end">black socket</text>
 <text x="873.0" y="671.2" font-size="11" fill="#222" font-weight="700" text-anchor="end">D41 20</text>
@@ -223,12 +326,12 @@
 <path d="M 278.0,394.0 L 340.0,394.0 L 340.0,84.0 L 1046.0,84.0 L 1046.0,236.0 L 914.0,236.0" fill="none" stroke="#e6b800" stroke-width="3.2" stroke-linejoin="round"/>
 <circle cx="1046.0" cy="164.0" r="10" fill="#e6b800" stroke="#fff" stroke-width="1.5"/>
 <text x="1046.0" y="168.0" font-size="11" fill="#222" font-weight="700" text-anchor="middle">4</text>
-<path d="M 340.0,446.0 L 372.0,446.0 L 372.0,778.0 L 1066.0,778.0 L 1066.0,667.2 L 914.0,667.2" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
-<path d="M 340.0,446.0 L 372.0,446.0 L 372.0,778.0 L 1066.0,778.0 L 1066.0,667.2 L 914.0,667.2" fill="none" stroke="#c2185b" stroke-width="3.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<path d="M 340.0,446.0 L 372.0,446.0 L 372.0,1080.0 L 1066.0,1080.0 L 1066.0,667.2 L 914.0,667.2" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
+<path d="M 340.0,446.0 L 372.0,446.0 L 372.0,1080.0 L 1066.0,1080.0 L 1066.0,667.2 L 914.0,667.2" fill="none" stroke="#c2185b" stroke-width="3.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
 <circle cx="1066.0" cy="711.2" r="10" fill="#c2185b" stroke="#fff" stroke-width="1.5"/>
 <text x="1066.0" y="715.2" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">5</text>
-<path d="M 340.0,464.0 L 354.0,464.0 L 354.0,794.0 L 1046.0,794.0 L 1046.0,645.2 L 914.0,645.2" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
-<path d="M 340.0,464.0 L 354.0,464.0 L 354.0,794.0 L 1046.0,794.0 L 1046.0,645.2 L 914.0,645.2" fill="none" stroke="#8e24aa" stroke-width="3.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<path d="M 340.0,464.0 L 354.0,464.0 L 354.0,1096.0 L 1046.0,1096.0 L 1046.0,645.2 L 914.0,645.2" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
+<path d="M 340.0,464.0 L 354.0,464.0 L 354.0,1096.0 L 1046.0,1096.0 L 1046.0,645.2 L 914.0,645.2" fill="none" stroke="#8e24aa" stroke-width="3.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
 <circle cx="1046.0" cy="689.2" r="10" fill="#8e24aa" stroke="#fff" stroke-width="1.5"/>
 <text x="1046.0" y="693.2" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">9</text>
 <path d="M 1144.0,640.0 L 1046.0,640.0 L 1046.0,335.0 L 892.0,335.0 L 892.0,346.0" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
@@ -239,94 +342,94 @@
 <path d="M 1144.0,696.0 L 1084.0,696.0 L 1084.0,302.0 L 914.0,302.0" fill="none" stroke="#212121" stroke-width="3.2" stroke-linejoin="round"/>
 <circle cx="1084.0" cy="316.0" r="10" fill="#212121" stroke="#fff" stroke-width="1.5"/>
 <text x="1084.0" y="320.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">8</text>
-<path d="M 1144.0,668.0 L 1098.0,668.0 L 1098.0,760.0 L 452.0,760.0 L 452.0,390.0 L 566.0,390.0" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
-<path d="M 1144.0,668.0 L 1098.0,668.0 L 1098.0,760.0 L 452.0,760.0 L 452.0,390.0 L 566.0,390.0" fill="none" stroke="#d32f2f" stroke-width="3.2" stroke-linejoin="round"/>
+<path d="M 1144.0,668.0 L 1098.0,668.0 L 1098.0,1062.0 L 452.0,1062.0 L 452.0,390.0 L 566.0,390.0" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
+<path d="M 1144.0,668.0 L 1098.0,668.0 L 1098.0,1062.0 L 452.0,1062.0 L 452.0,390.0 L 566.0,390.0" fill="none" stroke="#d32f2f" stroke-width="3.2" stroke-linejoin="round"/>
 <circle cx="452.0" cy="434.0" r="10" fill="#d32f2f" stroke="#fff" stroke-width="1.5"/>
 <text x="452.0" y="438.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">7</text>
-<text x="40.0" y="836.0" font-size="16" fill="#222" font-weight="700" text-anchor="start">Wire list</text>
-<text x="40.0" y="860.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">#</text>
-<text x="66.0" y="860.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">From</text>
-<text x="168.0" y="860.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">Socket pin</text>
-<text x="245.0" y="860.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">Where to count (from the ST-LINK end)</text>
-<text x="458.0" y="860.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">Signal</text>
-<circle cx="48.0" cy="878.0" r="10" fill="#212121" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="882.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">1</text>
-<text x="66.0" y="882.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove GND</text>
-<text x="168.0" y="882.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN8-11</text>
-<text x="245.0" y="882.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN8, outer column, 6th hole</text>
-<text x="458.0" y="882.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">GND</text>
-<circle cx="48.0" cy="900.0" r="10" fill="#d32f2f" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="904.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">2</text>
-<text x="66.0" y="904.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove VCC</text>
-<text x="168.0" y="904.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN8-7</text>
-<text x="245.0" y="904.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN8, outer column, 4th hole</text>
-<text x="458.0" y="904.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">3V3</text>
-<circle cx="48.0" cy="922.0" r="10" fill="#9e9e9e" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="926.0" font-size="11" fill="#222" font-weight="700" text-anchor="middle">3</text>
-<text x="66.0" y="926.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove SDA</text>
-<text x="168.0" y="926.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-4</text>
-<text x="245.0" y="926.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, outer column, 2nd hole (D14)</text>
-<text x="458.0" y="926.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PB9 I2C1_SDA</text>
-<circle cx="48.0" cy="944.0" r="10" fill="#e6b800" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="948.0" font-size="11" fill="#222" font-weight="700" text-anchor="middle">4</text>
-<text x="66.0" y="948.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove SCL</text>
-<text x="168.0" y="948.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-2</text>
-<text x="245.0" y="948.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, outer column, 1st hole (D15)</text>
-<text x="458.0" y="948.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PB8 I2C1_SCL</text>
-<circle cx="48.0" cy="966.0" r="10" fill="#c2185b" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="970.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">5</text>
-<text x="66.0" y="970.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove INT3 pad</text>
-<text x="168.0" y="970.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN10-20</text>
-<text x="245.0" y="970.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN10, outer column, 10th hole (D41)</text>
-<text x="458.0" y="970.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PE7 EXTI7</text>
-<circle cx="48.0" cy="988.0" r="10" fill="#00838f" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="992.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">6</text>
-<text x="66.0" y="992.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">RX i-BUS signal</text>
-<text x="168.0" y="992.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-11</text>
-<text x="245.0" y="992.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, INNER column, 6th hole (D21)</text>
-<text x="458.0" y="992.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PC7 USART6_RX</text>
-<circle cx="48.0" cy="1010.0" r="10" fill="#d32f2f" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="1014.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">7</text>
-<text x="66.0" y="1014.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">RX i-BUS +</text>
-<text x="168.0" y="1014.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN8-9</text>
-<text x="245.0" y="1014.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN8, outer column, 5th hole</text>
-<text x="458.0" y="1014.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">5V</text>
-<circle cx="48.0" cy="1032.0" r="10" fill="#212121" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="1036.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">8</text>
-<text x="66.0" y="1036.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">RX i-BUS −</text>
-<text x="168.0" y="1036.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-8</text>
-<text x="245.0" y="1036.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, outer column, 4th hole</text>
-<text x="458.0" y="1036.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">GND</text>
-<circle cx="48.0" cy="1054.0" r="10" fill="#8e24aa" stroke="#fff" stroke-width="1.5"/>
-<text x="48.0" y="1058.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">9</text>
-<text x="66.0" y="1058.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove INT1 pad</text>
-<text x="168.0" y="1058.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN10-18</text>
-<text x="245.0" y="1058.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN10, outer column, 9th hole (D42)</text>
-<text x="458.0" y="1058.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PE8 EXTI8</text>
-<rect x="620.0" y="814.0" width="440.0" height="252.0" rx="6" fill="#fffde7" stroke="#f9a825" stroke-width="1.2"/>
-<text x="630.0" y="836.0" font-size="12" fill="#5d4037" font-weight="700" text-anchor="start">Before you start</text>
-<text x="630.0" y="853.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">1. USB unplugged while wiring.</text>
-<text x="630.0" y="871.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">2. Nucleo end: MALE Dupont, pushed into the black sockets.</text>
-<text x="630.0" y="888.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   Leave the bare gold holes beside them empty.</text>
-<text x="630.0" y="906.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">3. Count holes from the ST-LINK end of each socket.</text>
-<text x="630.0" y="923.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   Outer column = the one nearer the board edge.</text>
-<text x="630.0" y="941.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">4. Check your count with a meter (continuity, USB unplugged).</text>
-<text x="630.0" y="958.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   These beep to the USB connector shell (GND):</text>
-<text x="630.0" y="976.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   CN8 outer 6th and 7th, CN7 outer 4th, CN10 outer 11th.</text>
-<text x="630.0" y="993.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   CN8 outer 4th (3V3) and 5th (5V) do not.</text>
-<text x="630.0" y="1011.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">5. IMU VCC goes to 3V3, never to 5V.</text>
-<text x="630.0" y="1028.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">6. Plug in USB. The log should show 'bmi088: ok' and,</text>
-<text x="630.0" y="1046.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   with the transmitter on, rc ~140/s.</text>
-<text x="1100.0" y="836.0" font-size="13" fill="#222" font-weight="700" text-anchor="start">Key</text>
-<rect x="1102" y="850" width="14" height="14" fill="#c62828" stroke="#fff"/>
-<text x="1126.0" y="861.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">socket hole to use (wire colour)</text>
-<rect x="1102" y="872" width="9" height="9" fill="#8d6e63"/>
-<text x="1126.0" y="883.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">other GND holes (for the meter check)</text>
-<rect x="1102" y="894" width="9" height="9" fill="#000"/>
-<text x="1126.0" y="905.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">unused socket hole</text>
-<circle cx="1108" cy="923" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
-<text x="1126.0" y="927.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">bare plated hole: leave empty</text>
-<text x="1100.0" y="948.0" font-size="11" fill="#ad1457" font-weight="normal" text-anchor="start">Dashed wires 5 and 9: optional for now.</text>
-<text x="1100.0" y="966.0" font-size="11" fill="#555" font-weight="normal" text-anchor="start">Full rig (baro, GPS, bus board): d1_rig_wiring.svg</text>
-<text x="1100.0" y="984.0" font-size="11" fill="#555" font-weight="normal" text-anchor="start">Pins: ST UM2407 rev 6, figure 16, tables 18, 19, 21.</text>
+<text x="40.0" y="1138.0" font-size="16" fill="#222" font-weight="700" text-anchor="start">Wire list</text>
+<text x="40.0" y="1162.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">#</text>
+<text x="66.0" y="1162.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">From</text>
+<text x="168.0" y="1162.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">Socket pin</text>
+<text x="245.0" y="1162.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">Where to count (from the ST-LINK end)</text>
+<text x="458.0" y="1162.0" font-size="11" fill="#555" font-weight="700" text-anchor="start">Signal</text>
+<circle cx="48.0" cy="1180.0" r="10" fill="#212121" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1184.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="66.0" y="1184.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove GND</text>
+<text x="168.0" y="1184.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN8-11</text>
+<text x="245.0" y="1184.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN8, outer column, 6th hole</text>
+<text x="458.0" y="1184.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">GND</text>
+<circle cx="48.0" cy="1202.0" r="10" fill="#d32f2f" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1206.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="66.0" y="1206.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove VCC</text>
+<text x="168.0" y="1206.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN8-7</text>
+<text x="245.0" y="1206.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN8, outer column, 4th hole</text>
+<text x="458.0" y="1206.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">3V3</text>
+<circle cx="48.0" cy="1224.0" r="10" fill="#9e9e9e" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1228.0" font-size="11" fill="#222" font-weight="700" text-anchor="middle">3</text>
+<text x="66.0" y="1228.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove SDA</text>
+<text x="168.0" y="1228.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-4</text>
+<text x="245.0" y="1228.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, outer column, 2nd hole (D14)</text>
+<text x="458.0" y="1228.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PB9 I2C1_SDA</text>
+<circle cx="48.0" cy="1246.0" r="10" fill="#e6b800" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1250.0" font-size="11" fill="#222" font-weight="700" text-anchor="middle">4</text>
+<text x="66.0" y="1250.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove SCL</text>
+<text x="168.0" y="1250.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-2</text>
+<text x="245.0" y="1250.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, outer column, 1st hole (D15)</text>
+<text x="458.0" y="1250.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PB8 I2C1_SCL</text>
+<circle cx="48.0" cy="1268.0" r="10" fill="#c2185b" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1272.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">5</text>
+<text x="66.0" y="1272.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove INT3 pad</text>
+<text x="168.0" y="1272.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN10-20</text>
+<text x="245.0" y="1272.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN10, outer column, 10th hole (D41)</text>
+<text x="458.0" y="1272.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PE7 EXTI7</text>
+<circle cx="48.0" cy="1290.0" r="10" fill="#00838f" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1294.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">6</text>
+<text x="66.0" y="1294.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">RX i-BUS signal</text>
+<text x="168.0" y="1294.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-11</text>
+<text x="245.0" y="1294.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, INNER column, 6th hole (D21)</text>
+<text x="458.0" y="1294.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PC7 USART6_RX</text>
+<circle cx="48.0" cy="1312.0" r="10" fill="#d32f2f" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1316.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">7</text>
+<text x="66.0" y="1316.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">RX i-BUS +</text>
+<text x="168.0" y="1316.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN8-9</text>
+<text x="245.0" y="1316.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN8, outer column, 5th hole</text>
+<text x="458.0" y="1316.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">5V</text>
+<circle cx="48.0" cy="1334.0" r="10" fill="#212121" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1338.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">8</text>
+<text x="66.0" y="1338.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">RX i-BUS −</text>
+<text x="168.0" y="1338.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN7-8</text>
+<text x="245.0" y="1338.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN7, outer column, 4th hole</text>
+<text x="458.0" y="1338.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">GND</text>
+<circle cx="48.0" cy="1356.0" r="10" fill="#8e24aa" stroke="#fff" stroke-width="1.5"/>
+<text x="48.0" y="1360.0" font-size="11" fill="#fff" font-weight="700" text-anchor="middle">9</text>
+<text x="66.0" y="1360.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">Grove INT1 pad</text>
+<text x="168.0" y="1360.0" font-size="11" fill="#222" font-weight="700" text-anchor="start">CN10-18</text>
+<text x="245.0" y="1360.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">CN10, outer column, 9th hole (D42)</text>
+<text x="458.0" y="1360.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">PE8 EXTI8</text>
+<rect x="620.0" y="1116.0" width="440.0" height="252.0" rx="6" fill="#fffde7" stroke="#f9a825" stroke-width="1.2"/>
+<text x="630.0" y="1138.0" font-size="12" fill="#5d4037" font-weight="700" text-anchor="start">Before you start</text>
+<text x="630.0" y="1155.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">1. USB unplugged while wiring.</text>
+<text x="630.0" y="1173.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">2. Nucleo end: MALE Dupont, pushed into the black sockets.</text>
+<text x="630.0" y="1190.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   Leave the bare gold holes beside them empty.</text>
+<text x="630.0" y="1208.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">3. Count holes from the ST-LINK end of each socket.</text>
+<text x="630.0" y="1225.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   Outer column = the one nearer the board edge.</text>
+<text x="630.0" y="1243.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">4. Check your count with a meter (continuity, USB unplugged).</text>
+<text x="630.0" y="1260.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   These beep to the USB connector shell (GND):</text>
+<text x="630.0" y="1278.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   CN8 outer 6th and 7th, CN7 outer 4th, CN10 outer 11th.</text>
+<text x="630.0" y="1295.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   CN8 outer 4th (3V3) and 5th (5V) do not.</text>
+<text x="630.0" y="1313.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">5. IMU VCC goes to 3V3, never to 5V.</text>
+<text x="630.0" y="1330.5" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">6. Plug in USB. The log should show 'bmi088: ok' and,</text>
+<text x="630.0" y="1348.0" font-size="11" fill="#5d4037" font-weight="normal" text-anchor="start">   with the transmitter on, rc ~140/s.</text>
+<text x="1100.0" y="1138.0" font-size="13" fill="#222" font-weight="700" text-anchor="start">Key</text>
+<rect x="1102" y="1152" width="14" height="14" fill="#c62828" stroke="#fff"/>
+<text x="1126.0" y="1163.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">socket hole to use (wire colour)</text>
+<rect x="1102" y="1174" width="9" height="9" fill="#8d6e63"/>
+<text x="1126.0" y="1185.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">other GND holes (for the meter check)</text>
+<rect x="1102" y="1196" width="9" height="9" fill="#000"/>
+<text x="1126.0" y="1207.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">unused socket hole</text>
+<circle cx="1108" cy="1225" r="4.5" fill="#fff" stroke="#c9a227" stroke-width="2"/>
+<text x="1126.0" y="1229.0" font-size="11" fill="#222" font-weight="normal" text-anchor="start">bare plated hole: leave empty</text>
+<text x="1100.0" y="1250.0" font-size="11" fill="#ad1457" font-weight="normal" text-anchor="start">Dashed wires 5 and 9: optional for now.</text>
+<text x="1100.0" y="1268.0" font-size="11" fill="#555" font-weight="normal" text-anchor="start">Full rig (baro, GPS, bus board): d1_rig_wiring.svg</text>
+<text x="1100.0" y="1286.0" font-size="11" fill="#555" font-weight="normal" text-anchor="start">Pins: ST UM2407 rev 6, figure 16, tables 18, 19, 21.</text>
 </svg>
