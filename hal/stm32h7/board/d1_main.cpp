@@ -353,6 +353,9 @@ void log_snapshot(const Snapshot& p, uint32_t seconds, uint32_t rc_frames) {
     for (int c = 0; c < f.count && c < fc::kRcMaxChannels; ++c) {
         if (hi[c] > lo[c] + 20u) t.str(" [ch").u32(c + 1).ch(' ').u32(lo[c]).ch('-').u32(hi[c]).ch(']');
     }
+    // Controller arm state (no motor output exists here); refusal = fc::ArmRefusal.
+    t.str(g_fc.armed() ? " ARMED" : " disarmed");
+    if (!g_fc.armed()) t.str(" refusal=").u32(static_cast<uint32_t>(g_fc.arming().last_refusal()));
     t.str(" bytes=").u32(g_rc_bytes).str(" bad=").u32(bad).str(" ovr=").u32(g_rc_overruns).str(" ferr=").u32(g_rc_line_errors);
     t.ch('\n');
     log_line(t.c_str());
