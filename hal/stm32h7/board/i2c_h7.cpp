@@ -46,6 +46,7 @@ uint32_t I2c1::unstick() {
     delay_us(10);
     pin_af(GPIOB, 8u, 4u, true, Pull::Up);  // I2C1_SCL
     pin_af(GPIOB, 9u, 4u, true, Pull::Up);  // I2C1_SDA
+    GPIOB->OSPEEDR &= ~((3u << 16) | (3u << 18));  // slowest edges: less crosstalk onto INT3
     recover();
     return clocks;
 }
@@ -58,6 +59,7 @@ void I2c1::init(uint32_t timingr, uint8_t irq_priority) {
     // Open drain; the internal ~40 k pull-ups only back up the board's own pull-ups.
     pin_af(GPIOB, 8u, 4u, true, Pull::Up);  // I2C1_SCL
     pin_af(GPIOB, 9u, 4u, true, Pull::Up);  // I2C1_SDA
+    GPIOB->OSPEEDR &= ~((3u << 16) | (3u << 18));  // slowest edges: less crosstalk onto INT3
     I2C1->CR1 = 0u;
     I2C1->TIMINGR = timingr;
     I2C1->CR1 = I2C_CR1_PE;

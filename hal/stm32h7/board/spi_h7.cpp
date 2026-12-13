@@ -14,6 +14,10 @@ void Spi4Bus::init() {
     pin_af(GPIOE, 2u, 5u);
     pin_af(GPIOE, 5u, 5u, false, Pull::Down);  // no sensor: reads 0x00
     pin_af(GPIOE, 6u, 5u);
+    // Slowest edges on SCK, CS and MOSI. On the rig's jumper wires the next setting up (01) makes
+    // every read fail at any clock, 468 kHz to 7.5 MHz; with 00 they are right up to 3.75 MHz
+    // (2026-12-13). Most likely ringing that the sensor counts as extra clocks.
+    GPIOE->OSPEEDR &= ~((3u << 4) | (3u << 8) | (3u << 12));
     // Kernel clock rcc_pclk2 (SPI45SEL reset value), 120 MHz.
     SPI4->CR1 = SPI_CR1_SSI;  // before MASTER, or the SPI sees another master (mode fault)
     SPI4->CFG1 = (5u << SPI_CFG1_MBR_Pos) | (7u << SPI_CFG1_DSIZE_Pos);  // /64, 8 bits

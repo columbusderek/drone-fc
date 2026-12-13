@@ -76,6 +76,17 @@ Found on the first hardware run (2026-12-13):
 - **I2C bus clear** at start (`I2c1::unstick()`): once, the IMU did not answer for ~4 s after a
   reset, most likely because the reset landed mid-read. 6 of 6 resets fine since.
 
+Barometer, first run (2026-12-13):
+
+- **Pin speed matters on jumper wires.** With OSPEEDR 01 on SCK/CS/MOSI every BMP581 read failed at
+  any clock (468 kHz to 7.5 MHz); with 00 all reads were right up to 3.75 MHz. Most likely ringing;
+  not checked with a scope. The I2C pins also use 00 now: late IMU samples went from 7 to 0 in 67 s.
+- **Readings:** 50/s, 0 errors, noise 0.15-0.20 Pa (under 2 cm). Room pressure itself drifts by
+  several Pa a minute, which shows as tens of cm of height.
+- **No answer?** The firmware then checks the wires once: `baro wires` shows each line read with a
+  pull-down/pull-up (SCK, CS, SDO and SDI should be 1/1), then it reads the chip id by hand on
+  every assignment of PE2-PE6, which names swapped wires.
+
 ## Planned contents
 
 | File | Implements | Hardware |

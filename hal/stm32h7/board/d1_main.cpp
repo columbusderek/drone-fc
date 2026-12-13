@@ -24,6 +24,7 @@
 //   rc   frames per second, channels, errors
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 
 #include "board_h7.hpp"
 #include "drv/bmi088.hpp"
@@ -446,6 +447,84 @@ bool imu_try_init() {
 
 bool g_baro_ok = false;
 
+// Wiring check, run once when the barometer does not answer. The Adafruit board pulls SCK, SDI,
+// CS and SDO up with ~10k, so a connected and powered wire reads high against our weak pull-down.
+// Then read the chip id slowly by hand with every assignment of the five pins PE2-PE6, which
+// finds swapped wires. Open-drain with pull-ups: two outputs meeting cannot hurt each other.
+void pe_release(uint32_t pin, board::Pull pull) {
+    GPIOE->BSRR = 1u << pin;
+    GPIOE->OTYPER |= 1u << pin;
+    board::pin_input(GPIOE, pin, pull);
+}
+void pe_set(uint32_t pin, uint32_t v) { GPIOE->BSRR = v ? 1u << pin : 1u << (pin + 16u); }
+
+uint8_t baro_bitbang_id(uint32_t sck, uint32_t cs, uint32_t miso, uint32_t mosi) {
+    for (uint32_t pin = 2; pin <= 6; ++pin) pe_release(pin, board::Pull::Up);
+    for (uint32_t pin : {sck, cs, mosi}) GPIOE->MODER |= 1u << (2u * pin);  // output, now high
+    uint8_t v = 0;
+    for (int pass = 0; pass < 2; ++pass) {  // the first read only selects SPI
+        pe_set(sck, 0u);
+        board::delay_us(5);
+        pe_set(cs, 0u);
+        board::delay_us(5);
+        const uint32_t out = 0x8100u;  // read register 0x01
+        uint32_t in = 0;
+        for (int b = 15; b >= 0; --b) {
+            pe_set(mosi, (out >> b) & 1u);
+            board::delay_us(5);
+            pe_set(sck, 1u);
+            board::delay_us(5);
+            in = (in << 1) | ((GPIOE->IDR >> miso) & 1u);
+            pe_set(sck, 0u);
+        }
+        board::delay_us(5);
+        pe_set(cs, 1u);
+        board::delay_us(20);
+        v = static_cast<uint8_t>(in);
+    }
+    return v;
+}
+
+void baro_wire_check() {
+    fc::Text<200> t;
+    static const char* const kNames[5] = {"SCK", "INT", "CS", "SDO", "SDI"};  // PE2..PE6
+    for (uint32_t pin = 2; pin <= 6; ++pin) pe_release(pin, board::Pull::Down);
+    board::delay_ms(2);
+    t.str("baro wires (pull-down/pull-up):");
+    const uint32_t down = GPIOE->IDR;
+    for (uint32_t pin = 2; pin <= 6; ++pin) pe_release(pin, board::Pull::Up);
+    board::delay_ms(2);
+    const uint32_t up = GPIOE->IDR;
+    for (uint32_t pin = 2; pin <= 6; ++pin) {
+        t.ch(' ').str(kNames[pin - 2]).ch('=').u32((down >> pin) & 1u).ch('/').u32((up >> pin) & 1u);
+    }
+    t.str("\n");
+    board::log_write(t.c_str());
+    t.clear().str("baro id by hand, as wired: 0x").hex(baro_bitbang_id(2, 4, 5, 6), 2).ch('\n');
+    board::log_write(t.c_str());
+    bool found = false;
+    for (uint32_t sck = 2; sck <= 6; ++sck)
+        for (uint32_t cs = 2; cs <= 6; ++cs)
+            for (uint32_t miso = 2; miso <= 6; ++miso)
+                for (uint32_t mosi = 2; mosi <= 6; ++mosi) {
+                    if (sck == cs || sck == miso || sck == mosi || cs == miso || cs == mosi || miso == mosi) continue;
+                    const uint8_t id = baro_bitbang_id(sck, cs, miso, mosi);
+                    if (id != drv::Bmp581::kChipIdValue) continue;
+                    found = true;
+                    t.clear().str("baro answers with: sensor SCK on the ").str(kNames[sck - 2]);
+                    t.str(" wire, CS on ").str(kNames[cs - 2]).str(", SDO on ").str(kNames[miso - 2]);
+                    t.str(", SDI on ").str(kNames[mosi - 2]).ch('\n');
+                    board::log_write(t.c_str());
+                }
+    if (!found) board::log_write("baro: no answer on any pin assignment\n");
+    for (uint32_t pin = 2; pin <= 6; ++pin) {
+        GPIOE->OTYPER &= ~(1u << pin);
+        board::pin_input(GPIOE, pin, board::Pull::None);
+    }
+    g_baro_bus.init();
+    board::pin_input(GPIOE, 3u, board::Pull::Down);
+}
+
 void baro_try_init() {  // interrupt off
     static int last = -1;
     const drv::Bmp581Status st = drv::Bmp581::init(g_baro_bus, &board::delay_ms);
@@ -456,6 +535,7 @@ void baro_try_init() {  // interrupt off
         t.str("bmp581: ").str(drv::to_string(st)).str(g_baro_ok ? "" : " (retrying)");
         t.str(" spi_err=").u32(g_baro_bus.errors()).ch('\n');
         board::log_write(t.c_str());
+        if (st == drv::Bmp581Status::NoAnswer) baro_wire_check();
     }
     if (g_baro_ok) {
         g_baro = BaroSums{};

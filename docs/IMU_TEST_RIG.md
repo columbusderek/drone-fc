@@ -249,6 +249,10 @@ Wiring rules:
   the matching plug pin with a meter before soldering.
 - IMU carrier: thread both cable ties through the base before screwing it to the plate, screw the
   board down, then tighten the ties over the wires with a little slack up to the pads.
+- The barometer's SCL/SDA holes are SCK/SDI here (SPI): they go to CN9, **not** to the SDA/SCL bus.
+  Leave the `addr` pads on its back open.
+- As built (2026-12-13), WAGO lever connectors stand in for the bus board: one for 3V3, one for GND
+  (fed from CN8-11, replacing the separate ground sockets); 5V, SDA and SCL as needed.
 - Every bundle tied down at the slots, so nothing moves when the arm turns.
 - Start SPI4 at 1.9 MHz (/64) on flying leads and step up to 7.5 MHz only if the error counters
   stay at zero.
