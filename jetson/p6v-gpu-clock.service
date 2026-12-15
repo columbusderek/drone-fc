@@ -1,0 +1,15 @@
+# Keeps the Jetson's GPU at its top clock so stereo depth stays ~14 ms per pair (plan Step 7).
+# Without it the clock governor drops the GPU clock whenever it waits between frames, and depth takes ~39 ms.
+# Installed and removed by install_gpu_clock.sh.  Touches only the GPU's minimum clock, not the power mode.
+[Unit]
+Description=PAROL6 vision: GPU minimum clock = its maximum (stereo depth timing)
+After=nvpmodel.service nvpower.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'd=/sys/class/devfreq/17000000.gpu; cat $d/max_freq > $d/min_freq'
+ExecStop=/bin/sh -c 'd=/sys/class/devfreq/17000000.gpu; cut -d" " -f1 $d/available_frequencies > $d/min_freq'
+
+[Install]
+WantedBy=multi-user.target
