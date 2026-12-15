@@ -306,7 +306,14 @@ Notes:
    loop, UART log), which builds without the board.
 2. Boards arrive: measure (2.5), adjust the .scad, print the plate, carrier, mast and adapter.
 3. T0 on the bare Nucleo, then wire the Grove board for T1–T4 on the bench, and T9.
-4. Arm sessions for T5–T8 (D2) with the Grove board.
+4. Arm sessions for T5–T8 (D2) with the Grove board. Rig mounted on the PAROL6 holder 2026-12-15 (centre
+   bolt only, no lock screws; see parol6 docs/FOLLOW_UP.md). Tools, in the parol6 repo: `host/plan_rig_route.py`
+   (20 wrist-only still poses chosen to spread the direction of gravity, first pose repeated last for plate
+   slip), a `wrist_startup.py --tool drone_rig` session with `register rig_route`, which records this board's
+   1 s log over COM5 at each pose (`host/rig_capture.py`, reads only, GPS position masked), and
+   `host/rig_fit.py` for T5 (bias, scale, cross-axis), T7 (mount rotation) and T8 still (estimator vs the arm,
+   leave-one-out). First reading on the homed arm: tilt 41.0 deg vs 40.2 predicted; the plate sits about
+   13 deg round its bolt from the nominal drawing, which D2 fits.
 5. Rev A flight board (after the FC_HARDWARE.md review and the KiCad work): T1–T4 on SPI,
    T2 with DRDY and T10 for the D1 exit, then T5 per board.
 
