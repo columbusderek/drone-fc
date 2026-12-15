@@ -314,6 +314,17 @@ Notes:
    `host/rig_fit.py` for T5 (bias, scale, cross-axis), T7 (mount rotation) and T8 still (estimator vs the arm,
    leave-one-out). First reading on the homed arm: tilt 41.0 deg vs 40.2 predicted; the plate sits about
    13 deg round its bolt from the nominal drawing, which D2 fits.
+   **Result, 2026-12-15: D2 passed (still figure limited by the arm).** `host/plan_rig_axes_route.py` / `host/rig_axes.py`
+   add single-joint moves (J6, J5, J4 from one start pose) that fit the mount from the J5/J6 axes, the J5 zero from
+   the J4 axes and the gyro scale, then `rig_fit.py --mount` checks the still poses against that mount. Combined
+   session (both routes, one homing, 47 captures, none failed): mount -6.85 deg round the bolt from nominal, 1.0 deg
+   other tilt (-7.41 in an earlier session); gyro 0.55-0.65 % high on all axes (0.69-0.83 earlier), cross-axis
+   <= 1.2 %; T6/T8 moving: estimator attitude change per move max 0.75 deg (J6), 0.23 (J5), 0.39 (J4); T8 still
+   0.84 deg rms, max 1.31 (worst at J4 90-105) against an arm model good to only about 1-1.5 deg with this payload
+   (flex model on: 0.68 rms, max 1.46). T5 accel bias 0.04/0.06/0.13 m/s^2. Repeat of the first pose 0.41 deg.
+   Open: stereo camera as independent truth (parol6 `docs/DRONE_RIG_CAMERA_PLAN.md`); on the arm the receiver
+   showed 0 bytes and the GPS line counter stopped (wiring to check, both fine in D1); gyro scale into the IMU
+   calibration.
 5. Rev A flight board (after the FC_HARDWARE.md review and the KiCad work): T1–T4 on SPI,
    T2 with DRDY and T10 for the D1 exit, then T5 per board.
 
