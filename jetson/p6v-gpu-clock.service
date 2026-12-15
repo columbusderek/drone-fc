@@ -8,8 +8,8 @@ After=nvpmodel.service nvpower.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'd=/sys/class/devfreq/17000000.gpu; cat $d/max_freq > $d/min_freq'
-ExecStop=/bin/sh -c 'd=/sys/class/devfreq/17000000.gpu; cut -d" " -f1 $d/available_frequencies > $d/min_freq'
+ExecStart=/bin/sh -c 'd=/sys/class/devfreq/17000000.gpu; cat $$d/max_freq > $$d/min_freq'
+ExecStop=/bin/sh -c 'd=/sys/class/devfreq/17000000.gpu; cut -d" " -f1 $$d/available_frequencies > $$d/min_freq'
 
 [Install]
 WantedBy=multi-user.target
