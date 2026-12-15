@@ -63,6 +63,13 @@ public:
     // Failure injection: motor i produces no thrust (prop off / ESC dead) from now on.
     void fail_motor(int i) { failed_[i] = true; }
 
+    // Environment. Wind (m/s, NED) sets the air the drag acts against; disturbance_torque
+    // (N m, body) stands in for turbulence and gusts hitting the arms unevenly.
+    fc::Vec3 wind;
+    fc::Vec3 disturbance_torque;
+    // Pack drain: volts taken off the resting pack voltage (the sag with load comes on top).
+    float battery_drop_v = 0.0f;
+
     const QuadState& state() const { return s_; }
     QuadState& state() { return s_; }
     const QuadParams& params() const { return p_; }

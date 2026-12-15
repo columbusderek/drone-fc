@@ -39,19 +39,20 @@ void QuadModel::step(float dt, const float cmd[4]) {
 
     // Battery: simple sag with average command.
     const float avg = sum_cmd * 0.25f;
-    battery_v_ = 24.6f - 3.0f * avg * avg;
+    battery_v_ = 24.6f - battery_drop_v - 3.0f * avg * avg;
 
     // Translational dynamics.
     const Vec3 thrust_world = s_.att.rotate(Vec3{0.0f, 0.0f, -thrust_total});
-    const float speed = s_.vel.norm();
-    const Vec3 drag = s_.vel * (-(p_.drag_lin + p_.drag_quad * speed));
+    const Vec3 air = s_.vel - wind;   // velocity through the air
+    const float speed = air.norm();
+    const Vec3 drag = air * (-(p_.drag_lin + p_.drag_quad * speed));
     const Vec3 f_nongrav = thrust_world + drag;
     Vec3 acc = f_nongrav / p_.mass + Vec3{0.0f, 0.0f, fc::kGravity};
 
     // Rotational dynamics: I w_dot = tau - w x I w - c w.
     const Vec3& I = p_.inertia;
     const Vec3 Iw{I.x * s_.omega.x, I.y * s_.omega.y, I.z * s_.omega.z};
-    const Vec3 tau_net = torque - s_.omega.cross(Iw) - s_.omega * p_.ang_damping;
+    const Vec3 tau_net = torque + disturbance_torque - s_.omega.cross(Iw) - s_.omega * p_.ang_damping;
     Vec3 omega_dot{tau_net.x / I.x, tau_net.y / I.y, tau_net.z / I.z};
 
     // Ground contact (z = 0 is the ground, NED down positive).

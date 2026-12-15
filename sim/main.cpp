@@ -1,7 +1,8 @@
 // fc_sim: runs the flight core (core/) against the quad model, headless, and writes logs.
 //
 //   fc_sim [scenario|all] [--out DIR]     scenarios: hover rate_step angle_step rc_loss
-//                                         motor_failure disarm_switch
+//                                         motor_failure disarm_switch low_battery gyro_stale
+//                                         gyro_saturation loop_overrun wind
 //   fc_sim --bench [seconds]              CPU time of FlightController::step() on this PC
 //   --set name=value (repeatable)         override a gain, e.g. --set rate_kp=0.07 (see set_param)
 //
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -65,6 +67,14 @@ struct Command {
     float roll = 0, pitch = 0, yaw = 0;  // extra stick input on top of the pilot
     bool rc_link_up = true;
     int fail_motor = -1;
+    // Faults and environment.
+    float battery_drop_v = 0.0f;   // pack drained by this much from rest
+    bool imu_frozen = false;
+    bool gyro_saturated = false;
+    bool overrunning = false;
+    bool hold_position = false;    // angle mode: pilot holds x = y = 0 (on truth)
+    Vec3 wind;                     // m/s, NED
+    float turbulence = 0.0f;       // N m RMS of the disturbance torque
 };
 
 using ScriptFn = void (*)(float t, Command& c);
@@ -116,6 +126,42 @@ void s_disarm_switch(float t, Command& c) {
     if (t >= 8.0f) c.arm = false;
 }
 
+// Pack drains 1 V/s from 8 s: warn (3.50 V/cell under load) at about 11 s, critical (3.30) at
+// about 12 s. Testing-stage policy: both only warn (no landing mode yet), so it must stay armed.
+void s_low_battery(float t, Command& c) {
+    base(t, c);
+    if (t >= 8.0f) c.battery_drop_v = (t - 8.0f) * 1.0f;
+}
+
+void s_gyro_stale(float t, Command& c) {
+    base(t, c);
+    c.imu_frozen = t >= 8.0f;
+}
+
+void s_gyro_saturation(float t, Command& c) {
+    base(t, c);
+    c.gyro_saturated = t >= 8.0f;
+}
+
+void s_loop_overrun(float t, Command& c) {
+    base(t, c);
+    c.overrunning = t >= 8.0f;
+}
+
+// Holding position at 2 m: 6 m/s wind from the south builds up over 6-7 s, a 1-cos gust of
+// +5 m/s from the west at 11-12 s, a 1-cos gust of +5 m/s on the main wind at 14-14.6 s;
+// turbulence torque throughout, scaled with the wind speed.
+void s_wind(float t, Command& c) {
+    base(t, c);
+    c.hold_position = true;
+    if (t < 6.0f) return;
+    const float ramp = std::min(1.0f, t - 6.0f);
+    c.wind = Vec3{6.0f * ramp, 0.0f, 0.0f};
+    if (t >= 11.0f && t < 12.0f) c.wind.y += 2.5f * (1.0f - std::cos(2.0f * fc::kPi * (t - 11.0f)));
+    if (t >= 14.0f && t < 14.6f) c.wind.x += 2.5f * (1.0f - std::cos(2.0f * fc::kPi * (t - 14.0f) / 0.6f));
+    c.turbulence = 0.006f * c.wind.norm();
+}
+
 const Scenario kScenarios[] = {
     {"hover", "angle mode, climb to 2 m and hold", 20.0f, s_hover},
     {"rate_step", "rate mode: +/-200 dps roll and pitch doublets, 180 dps yaw step", 15.0f, s_rate_step},
@@ -123,6 +169,11 @@ const Scenario kScenarios[] = {
     {"rc_loss", "hovering at 2 m, i-BUS frames stop at 8 s", 11.0f, s_rc_loss},
     {"motor_failure", "hovering at 2 m, motor 1 (rear right) stops at 8 s", 11.0f, s_motor_failure},
     {"disarm_switch", "hovering at 2 m, arm switch off at 8 s", 11.0f, s_disarm_switch},
+    {"low_battery", "hovering at 2 m, pack drains 1 V/s from 8 s (warn, then critical)", 16.0f, s_low_battery},
+    {"gyro_stale", "hovering at 2 m, IMU stops delivering samples at 8 s", 11.0f, s_gyro_stale},
+    {"gyro_saturation", "hovering at 2 m, gyro x stuck at full scale from 8 s", 11.0f, s_gyro_saturation},
+    {"loop_overrun", "hovering at 2 m, every loop tick overruns from 8 s", 11.0f, s_loop_overrun},
+    {"wind", "holding position at 2 m: 6 m/s wind, two 5 m/s gusts, turbulence", 20.0f, s_wind},
 };
 
 // ------------------------------------------------------------------ pilot (human stand-in)
@@ -150,6 +201,17 @@ public:
         st.roll = c.roll;
         st.pitch = c.pitch;
         st.yaw = c.yaw;
+        // Position hold (angle mode): lean toward the target, as a pilot watching the quad would.
+        if (c.angle_mode && c.hold_position && thr > 0.0f) {
+            const float an = -0.8f * s.pos.x - 1.6f * s.vel.x;   // wanted acceleration, m/s^2, NED
+            const float ae = -0.8f * s.pos.y - 1.6f * s.vel.y;
+            const float cy = std::cos(e.yaw), sy = std::sin(e.yaw);
+            const float fwd = cy * an + sy * ae, right = -sy * an + cy * ae;
+            const float lim = 25.0f * kDegToRad, full = 35.0f * kDegToRad;   // angle at full stick
+            // Nose down (positive pitch stick) to go forward; right wing down to go right.
+            st.pitch += fc::clampf(std::atan(fwd / fc::kGravity), -lim, lim) / full;
+            st.roll += fc::clampf(std::atan(right / fc::kGravity), -lim, lim) / full;
+        }
         // In rate mode a pilot keeps it upright by hand (roughly 3 rad/s per rad).
         if (!c.angle_mode && c.pilot_level && thr > 0.0f) {
             st.roll += fc::clampf(-3.0f * e.roll / (400.0f * kDegToRad), -0.5f, 0.5f);
@@ -174,6 +236,9 @@ struct Sample {
     float gyro_raw_err, gyro_filt_err;  // roll axis, vs truth
     float motor[4];
     uint16_t fs;
+    float x, y;                      // truth position, m
+    float cmd_roll, cmd_pitch;       // angle asked for on the sticks (angle mode), rad
+    float battery_v;                 // what the FC filtered
 };
 
 struct Result {
@@ -290,6 +355,60 @@ void analyse(const Scenario& sc, const std::vector<Sample>& v, Result& r) {
         expect(r, a.overshoot_pct < 15, "roll angle overshoot < 15 %");
         expect(r, b.rise_s > 0 && b.rise_s < 0.4, "pitch angle rise < 400 ms");
         expect(r, est_max < 3.0, "estimator error < 3 deg in 2 s sustained 20 deg tilts");
+    } else if (n == "low_battery") {
+        const Sample* w = first_where(v, 8.0f, [](const Sample& s) { return (s.fs & fc::kFsLowBatteryWarn) != 0; });
+        const Sample* cr = first_where(v, 8.0f, [](const Sample& s) { return (s.fs & fc::kFsLowBatteryCritical) != 0; });
+        expect(r, w && cr, "warn and critical flags raised");
+        if (w) add(r, "warn at %.2f s (FC pack reading %.2f V)", w->t, w->battery_v);
+        if (cr) add(r, "critical at %.2f s (FC pack reading %.2f V)", cr->t, cr->battery_v);
+        if (w && cr) expect(r, w->t < cr->t, "warn before critical");
+        bool armed = true;
+        double max_t = 0;
+        window(8.0f, sc.duration, [&](const Sample& s) { armed = armed && s.armed; max_t = std::max(max_t, tilt_deg(s)); });
+        add(r, "tilt max %.2f deg after the drain starts", max_t);
+        expect(r, armed, "stays armed (testing-stage policy: low battery only warns)");
+        expect(r, (v.back().fs & (fc::kFsRcLoss | fc::kFsGyroFault | fc::kFsLoopOverrun | fc::kFsMotorFault)) == 0,
+               "no other failsafe flag");
+    } else if (n == "wind") {
+        double max_t = 0, est_max = 0, pos_max = 0, track2 = 0;
+        int k = 0, sat = 0;
+        window(6.0f, sc.duration, [&](const Sample& s) {
+            max_t = std::max(max_t, tilt_deg(s));
+            est_max = std::max<double>(est_max, s.est_tilt_err);
+            pos_max = std::max<double>(pos_max, std::hypot(s.x, s.y));
+            const double er = s.roll - s.cmd_roll, ep = s.pitch - s.cmd_pitch;
+            track2 += er * er + ep * ep;
+            for (float m : s.motor) if (m >= 0.99f) { ++sat; break; }
+            ++k;
+        });
+        add(r, "tilt max %.1f deg; angle tracking error RMS %.2f deg (truth vs stick command)", max_t,
+            std::sqrt(track2 / k) * kRadToDeg);
+        add(r, "estimator tilt error max %.2f deg", est_max);
+        add(r, "position error max %.2f m (pilot's loop on truth); a motor at full %.2f %% of the time", pos_max,
+            100.0 * sat / k);
+        expect(r, v.back().armed, "still armed at the end");
+        expect(r, est_max < 3.0, "estimator error < 3 deg in wind and gusts");
+        expect(r, std::sqrt(track2 / k) * kRadToDeg < 2.0, "angle tracking RMS < 2 deg");
+        expect(r, sat < k / 100, "motors at full < 1 % of the time");
+    } else if (n == "gyro_stale" || n == "gyro_saturation" || n == "loop_overrun") {
+        const Sample* d = first_where(v, 8.0f, [](const Sample& s) { return !s.armed; });
+        expect(r, d != nullptr, "disarmed");
+        if (d) {
+            const double lat_ms = (d->t - 8.0) * 1e3;
+            add(r, "fault at 8.000 s -> disarmed at %.4f s (%.1f ms), tilt then %.1f deg", d->t, lat_ms, tilt_deg(*d));
+            char fl[64];
+            std::snprintf(fl, sizeof fl, "failsafe flags at disarm: 0x%02X", static_cast<unsigned>(d->fs));
+            r.lines.emplace_back(fl);
+            const uint16_t want = n == "loop_overrun" ? fc::kFsLoopOverrun : fc::kFsGyroFault;
+            expect(r, (d->fs & want) != 0, "the matching failsafe flag is set");
+            // Detection (stale 4 samples / clip 20 samples / 10 overruns) + the 100 Hz failsafe task.
+            const double limit = n == "gyro_stale" ? 15.0 : n == "gyro_saturation" ? 25.0 : 20.0;
+            char what[64];
+            std::snprintf(what, sizeof what, "disarms within %.0f ms", limit);
+            expect(r, lat_ms <= limit, what);
+            expect(r, d->motor[0] == 0 && d->motor[1] == 0 && d->motor[2] == 0 && d->motor[3] == 0, "motors zero");
+        }
+        expect(r, !v.back().armed, "disarmed at the end");
     } else if (n == "rc_loss" || n == "motor_failure" || n == "disarm_switch") {
         const Sample* d = first_where(v, 8.0f, [](const Sample& s) { return !s.armed; });
         const Sample* z = first_where(v, 8.0f, [](const Sample& s) {
@@ -344,12 +463,27 @@ Result run(const Scenario& sc, const std::string& out_dir) {
 
     fc::FcInputs in;
     fc::FcOutputs out;
+    std::mt19937 turb_rng(7);
+    std::normal_distribution<float> n01(0.0f, 1.0f);
+    Vec3 turb;   // turbulence torque, low-passed white noise (about 3 Hz)
     for (int i = 0; i < steps; ++i) {
         const float t = static_cast<float>(i) * dt;
         Command c;
         sc.script(t, c);
         if (c.fail_motor >= 0) model.fail_motor(c.fail_motor);
         board.rc_link_up = c.rc_link_up;
+        board.imu_frozen = c.imu_frozen;
+        board.gyro_saturated = c.gyro_saturated;
+        board.overrunning = c.overrunning;
+        model.battery_drop_v = c.battery_drop_v;
+        model.wind = c.wind;
+        {
+            const float a = 2.0f * fc::kPi * 3.0f * dt;   // first-order low-pass at 3 Hz
+            // Scaled so the filtered torque has RMS c.turbulence: white sd * sqrt(2 / a).
+            const float sd = c.turbulence * std::sqrt(2.0f / a);
+            turb += (Vec3{n01(turb_rng), n01(turb_rng), 0.3f * n01(turb_rng)} * sd - turb) * a;
+            model.disturbance_torque = turb;
+        }
         board.sticks = pilot.fly(c, model.state(), hover_thr, dt);
         board.advance();
 
@@ -363,6 +497,7 @@ Result run(const Scenario& sc, const std::string& out_dir) {
         board.latest(in.rc);
         in.rpm_valid = board.rpm_hz(in.motor_hz);
         in.battery_v = board.battery_v();
+        in.consecutive_overruns = board.consecutive_overruns();
         in.last_step_us = last_step_us;
 
         const auto t0 = Clock::now();
@@ -405,6 +540,11 @@ Result run(const Scenario& sc, const std::string& out_dir) {
         smp.gyro_filt_err = rec.gyro_filt[0] - s.omega.x;
         for (int m = 0; m < 4; ++m) smp.motor[m] = out.motor[m];
         smp.fs = fcc.failsafe_flags();
+        smp.x = s.pos.x;
+        smp.y = s.pos.y;
+        smp.cmd_roll = board.sticks.angle_mode ? board.sticks.roll * 35.0f * kDegToRad : 0.0f;
+        smp.cmd_pitch = board.sticks.angle_mode ? -board.sticks.pitch * 35.0f * kDegToRad : 0.0f;
+        smp.battery_v = rec.battery_v;
         samples.push_back(smp);
     }
     log.flush();

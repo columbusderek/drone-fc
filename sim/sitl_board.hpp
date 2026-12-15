@@ -35,7 +35,12 @@ public:
         const float dt = 1.0f / (kLoopHz * kPhysicsSubsteps);
         for (int i = 0; i < kPhysicsSubsteps; ++i) model_.step(dt, cmd_);
         now_us_ += 1000000u / kLoopHz;
-        ++imu_seq_;
+        if (!imu_frozen) {
+            ++imu_seq_;
+            last_imu_ = model_.imu();
+        }
+        if (overrunning) overruns_ = static_cast<uint16_t>(overruns_ + (overruns_ < 0xFFFF));
+        else overruns_ = 0;
         // i-BUS: a new frame every 7 ms while the link is up.
         if (rc_link_up && now_us_ - last_frame_us_ >= kIbusPeriodUs) {
             last_frame_us_ = now_us_;
@@ -50,8 +55,10 @@ public:
     // hal::Imu
     bool init() override { return true; }
     bool read(hal::ImuSample& out) override {
-        const ImuReading r = model_.imu();
+        // A frozen IMU (bus hang, chip reset) keeps returning its last sample with the same seq.
+        const ImuReading& r = last_imu_;
         out.gyro = r.gyro;
+        if (gyro_saturated) out.gyro.x = 34.9f;   // stuck at full scale (+2000 dps)
         out.accel = r.accel;
         out.t_us = now_us_;
         out.seq = imu_seq_;
@@ -81,6 +88,11 @@ public:
 
     Sticks sticks;
     bool rc_link_up = true;
+    // Fault injection.
+    bool imu_frozen = false;       // no new IMU samples
+    bool gyro_saturated = false;   // gyro x reads full scale
+    bool overrunning = false;      // every loop tick misses its deadline
+    uint16_t consecutive_overruns() const { return overruns_; }
     uint32_t last_frame_us() const { return last_frame_us_; }
     const float* motor_cmd() const { return cmd_; }
 
@@ -102,6 +114,8 @@ private:
     float cmd_[4] = {0, 0, 0, 0};
     uint32_t now_us_ = 0;
     uint32_t imu_seq_ = 0;
+    ImuReading last_imu_;
+    uint16_t overruns_ = 0;
     uint32_t last_frame_us_ = 0;
     fc::RcFrame frame_;
     bool have_frame_ = false;

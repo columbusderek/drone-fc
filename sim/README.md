@@ -36,6 +36,14 @@ flight code.
 | `rc_loss` | i-BUS frames stop at 8 s | disarmed within 270 ms, motors 0 |
 | `motor_failure` | motor 1 stops at 8 s | motor fault detected, disarmed within 130 ms |
 | `disarm_switch` | arm switch off at 8 s | motors 0 within one i-BUS frame |
+| `low_battery` | pack drains 1 V/s from 8 s | warn flag, then critical; stays armed (testing-stage policy: low battery only warns) |
+| `gyro_stale` | IMU stops delivering samples at 8 s | gyro fault, disarmed within 15 ms, motors 0 |
+| `gyro_saturation` | gyro x stuck at full scale from 8 s | gyro fault, disarmed within 25 ms, motors 0 |
+| `loop_overrun` | every loop tick overruns from 8 s | overrun fault, disarmed within 20 ms, motors 0 |
+| `wind` | position hold at 2 m (pilot on truth): 6 m/s wind, 5 m/s gusts at 11 s (side) and 14 s (head-on), turbulence torque scaled with wind | still armed, estimator error < 3°, angle tracking RMS < 2°, motors at full < 1 % |
+
+Fault injection and environment: `SitlBoard::imu_frozen / gyro_saturated / overrunning`,
+`QuadModel::wind / disturbance_torque / battery_drop_v`.
 
 ## Logs
 
