@@ -6,6 +6,7 @@
   (tags "microSD TF push-push HRO TF-01A")
   (property "Reference" "REF**" (at 0 -9.51 0) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.150))))
   (property "Value" "TF-01A" (at 0 9.51 0) (layer "F.Fab") (effects (font (size 1.0 1.0) (thickness 0.150))))
+  (clearance 0.1)
   (attr smd)
   (fp_rect (start -9.400 -7.510) (end 5.200 7.390) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))
   (fp_rect (start -9.650 -8.610) (end 6.350 8.610) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))

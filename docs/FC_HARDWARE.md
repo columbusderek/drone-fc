@@ -473,10 +473,12 @@ Notes:
 | Edge | Connectors | Why |
 |---|---|---|
 | Front | J_SYNC, J_JET | Vision block is in front of the stack on its dampers |
-| Rear | J_RC (left), J_VJET, J_PWR pads (right) | Receiver on the left rear arm; UBEC and Jetson-regulator sense come from the battery side at the rear |
-| Left, between the grommets | J_ESC (front, **bottom side**, see 5.2 rule 3), USB-C (rear) | V50A connector is on its left edge (see below); USB reachable from the side of the frame |
-| Right, between the grommets | J_RID (front), J_GPS (rear); microSD on the bottom | GPS mast and Remote ID on the right rear; SD card reachable from the side |
+| Rear | J_RC (left), J_VJET, J_GPS (right); J_PWR pads just inside the rear-right corner | Receiver on the left rear arm; GPS mast at the rear; UBEC and Jetson-regulator sense come from the battery side at the rear |
+| Left, between the grommets | J_RID (front, top side) over J_ESC (front, **bottom side**, see 5.2 rule 3); USB-C (rear) | V50A connector is on its left edge (see below); USB reachable from the side of the frame |
+| Right, between the grommets | microSD only (bottom side, card out of the right edge) | The TF-01A's two locating holes go through the board about 4 mm in from its edge, where a top-side edge connector would sit, so this edge holds nothing else (found in layout 2026-12-16) |
 | Bottom side | buzzer pads | Buzzer taped under the stack |
+
+Layout: `hw/kicad/gen/pcb.py` builds `fc_rev_a.kicad_pcb` from the netlist with this placement (major parts from `placement.py`, small parts next to the pins they serve by `passives.py`), planes, keep-outs and JLCPCB rules (`rules.py`).
 
 The exact position along each edge is set in layout.
 

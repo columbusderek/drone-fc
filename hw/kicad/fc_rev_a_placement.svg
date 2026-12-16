@@ -18,29 +18,29 @@
 <text x="276.0" y="98.6" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-6</text>
 <rect x="39.2" y="308.0" width="75.2" height="84.8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
 <text x="76.8" y="354.4" text-anchor="middle" fill="#2C2C2A">USB-C</text>
-<rect x="308.8" y="295.2" width="51.2" height="96.0" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
-<text x="334.4" y="343.2" text-anchor="middle" fill="#2C2C2A">J_GPS</text>
-<text x="334.4" y="356.2" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-6</text>
-<rect x="308.8" y="209.2" width="51.2" height="76.0" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
-<text x="334.4" y="247.2" text-anchor="middle" fill="#2C2C2A">J_RID</text>
-<text x="334.4" y="260.2" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-4</text>
+<rect x="40.0" y="211.2" width="51.2" height="76.0" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="65.6" y="249.2" text-anchor="middle" fill="#2C2C2A">J_RID</text>
+<text x="65.6" y="262.2" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-4</text>
+<rect x="228.0" y="488.8" width="96.0" height="51.2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="276.0" y="514.4" text-anchor="middle" fill="#2C2C2A">J_GPS</text>
+<text x="276.0" y="527.4" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-6</text>
 <rect x="74.0" y="488.8" width="76.0" height="51.2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
 <text x="112.0" y="514.4" text-anchor="middle" fill="#2C2C2A">J_RC</text>
 <text x="112.0" y="527.4" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-4</text>
 <rect x="160.0" y="488.8" width="56.0" height="51.2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
 <text x="188.0" y="514.4" text-anchor="middle" fill="#2C2C2A">J_VJET</text>
 <text x="188.0" y="527.4" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-2</text>
-<rect x="240.0" y="500.0" width="32.0" height="32.0" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
-<text x="256.0" y="516.0" text-anchor="middle" fill="#2C2C2A">5V</text>
-<text x="256.0" y="529.0" text-anchor="middle" fill="#5F5E5A" font-size="10">pad</text>
-<rect x="280.0" y="500.0" width="32.0" height="32.0" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
-<text x="296.0" y="516.0" text-anchor="middle" fill="#2C2C2A">GND</text>
-<text x="296.0" y="529.0" text-anchor="middle" fill="#5F5E5A" font-size="10">pad</text>
+<rect x="284.0" y="456.8" width="32.0" height="32.0" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
+<text x="300.0" y="472.8" text-anchor="middle" fill="#2C2C2A">5V</text>
+<text x="300.0" y="485.8" text-anchor="middle" fill="#5F5E5A" font-size="10">pad</text>
+<rect x="320.0" y="456.8" width="32.0" height="32.0" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
+<text x="336.0" y="472.8" text-anchor="middle" fill="#2C2C2A">GND</text>
+<text x="336.0" y="485.8" text-anchor="middle" fill="#5F5E5A" font-size="10">pad</text>
 <rect x="176.0" y="280.0" width="48.0" height="40.0" fill="none" stroke="#5F5E5A" stroke-width="0.8" stroke-dasharray="4 3"/>
 <rect x="185.2" y="279.2" width="29.6" height="41.6" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
 <text x="200.0" y="300.0" text-anchor="middle" fill="#2C2C2A">IMU</text>
-<rect x="157.6" y="292.8" width="14.4" height="14.4" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
-<text x="154.6" y="304.0" text-anchor="end" fill="#2C2C2A">LDO</text>
+<rect x="138.8" y="286.4" width="32.8" height="27.2" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
+<text x="155.2" y="300.0" text-anchor="middle" fill="#2C2C2A">LDO</text>
 <rect x="130.0" y="128.0" width="140.0" height="140.0" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
 <text x="200.0" y="198.0" text-anchor="middle" fill="#2C2C2A">MCU</text>
 <text x="200.0" y="211.0" text-anchor="middle" fill="#5F5E5A" font-size="10">LQFP100</text>
@@ -56,9 +56,9 @@
 <text x="240.0" y="372.8" text-anchor="middle" fill="#2C2C2A">BOOT</text>
 <rect x="210.0" y="397.6" width="60.0" height="44.8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
 <text x="240.0" y="424.0" text-anchor="middle" fill="#2C2C2A">RST</text>
-<rect x="104.4" y="457.2" width="191.2" height="28.0" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
-<text x="200.0" y="471.2" text-anchor="middle" fill="#2C2C2A">IMU header (DNP)</text>
-<text x="200.0" y="484.2" text-anchor="middle" fill="#5F5E5A" font-size="10">1x9 2.54</text>
+<rect x="88.0" y="457.2" width="191.2" height="28.0" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="183.6" y="471.2" text-anchor="middle" fill="#2C2C2A">IMU header (DNP)</text>
+<text x="183.6" y="484.2" text-anchor="middle" fill="#5F5E5A" font-size="10">1x9 2.54</text>
 <text x="200.0" y="558.0" text-anchor="middle" fill="#5F5E5A">40 x 60 mm, holes on a 30.5 mm square, front up</text>
 <text x="610.0" y="48.0" text-anchor="middle" font-size="14">Bottom side, seen through from the top</text>
 <polygon points="474.0,60.0 746.0,60.0 770.0,84.0 770.0,516.0 746.0,540.0 474.0,540.0 450.0,516.0 450.0,84.0" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.2"/>

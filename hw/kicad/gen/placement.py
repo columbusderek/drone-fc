@@ -22,23 +22,23 @@ P = [
     ('J_JET', 'top', 9.5, 26.8, 12.0, 6.4, 'conn', 'GH-6'),
     ('J_ESC', 'bot', -16.7, 5.6, 6.6, 11.8, 'conn', 'SH-8'),   # underside, same way up as the V50A's socket (folded harness)
     ('USB-C', 'top', -15.4, -6.3, 9.4, 10.6, 'conn', ''),
-    ('J_GPS', 'top', 16.8, -5.4, 6.4, 12.0, 'conn', 'GH-6'),
-    ('J_RID', 'top', 16.8, 6.6, 6.4, 9.5, 'conn', 'GH-4'),
+    ('J_RID', 'top', -16.8, 6.35, 6.4, 9.5, 'conn', 'GH-4'),   # left, above J_ESC (which is on the bottom)
+    ('J_GPS', 'top', 9.5, -26.8, 12.0, 6.4, 'conn', 'GH-6'),   # rear: the microSD's locating holes need the right edge to itself
     ('J_RC', 'top', -11.0, -26.8, 9.5, 6.4, 'conn', 'GH-4'),
     ('J_VJET', 'top', -1.5, -26.8, 7.0, 6.4, 'conn', 'GH-2'),
-    ('5V', 'top', 7.0, -27.0, 4.0, 4.0, 'power', 'pad'),
-    ('GND', 'top', 12.0, -27.0, 4.0, 4.0, 'power', 'pad'),
+    ('5V', 'top', 12.5, -21.6, 4.0, 4.0, 'power', 'pad'),
+    ('GND', 'top', 17.0, -21.6, 4.0, 4.0, 'power', 'pad'),
     # top side: chips and controls
     ('IMU keep-out', 'top', 0.0, 0.0, 6.0, 5.0, 'keepout', ''),
     ('IMU', 'top', 0.0, 0.0, 3.7, 5.2, 'imu', 'BMI088'),
-    ('LDO', 'top', -4.4, 0.0, 1.8, 1.8, 'power', ''),
+    ('LDO', 'top', -5.6, 0.0, 4.1, 3.4, 'power', 'TPS7A20'),
     ('MCU', 'top', 0.0, 12.75, 17.5, 17.5, 'ic', 'LQFP100'),
     ('Y1', 'top', -11.1, 9.5, 4.2, 3.5, 'ic', '8 MHz'),
     ('baro', 'top', -15.0, 21.2, 2.6, 2.6, 'ic', 'BMP581'),
     ('SWD', 'top', -6.0, -9.0, 7.0, 4.0, 'conn', 'TC2030'),
     ('BOOT', 'top', 5.0, -8.6, 7.5, 5.6, 'conn', ''),
     ('RST', 'top', 5.0, -15.0, 7.5, 5.6, 'conn', ''),
-    ('IMU header (DNP)', 'top', 0.0, -21.4, 23.9, 3.5, 'conn', '1x9 2.54'),
+    ('IMU header (DNP)', 'top', -2.05, -21.4, 23.9, 3.5, 'conn', '1x9 2.54'),
     # bottom side
     ('microSD', 'bot', 12.0, 0.0, 16.0, 17.2, 'conn', 'card out right'),
     ('Power', 'bot', 10.5, -24.0, 14.0, 9.0, 'power', 'TVS, ideal diode, buck'),
