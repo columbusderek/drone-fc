@@ -48,11 +48,13 @@ class Settings:
     ba_iters: int = 10
     huber_px: float = 1.0
     ba_drop_px: float = 3.0              # tracks whose newest sighting misfits by more are dropped
-    # fast motion (a drone turns far faster than the arm): blurred frames make poor new points
-    fast_px: float = 2.5                 # image speed (median track motion, px/frame) above which keyframes wait
-    kf_must: int = 80                    # ... unless the live tracks fall below this
-    speed_sigma: bool = True             # bundle adjustment trusts a sighting less by max(1, speed / fast_px)
+    # fast motion. Tested 2026-12-16 on the vo_route at 1x/2x/3x speed (--step; up to ~90 deg/s): the prediction
+    # helps a little at every speed; holding keyframes back and weighting by speed did not (worse at 1x/2x, fail the
+    # rendered sweep), so they are off. Frames were not blurred at those speeds (sharpness follows the scene).
     predict: bool = True                 # constant-velocity prediction as KLT and PnP starting guess
+    fast_px: float = float('inf')        # image speed (px/frame) above which keyframes wait (off)
+    kf_must: int = 80                    # ... unless the live tracks fall below this
+    speed_sigma: bool = False            # bundle adjustment trusts a sighting less by max(1, speed / fast_px)
 
 
 @dataclass

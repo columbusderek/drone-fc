@@ -51,7 +51,9 @@ def main():
     st = Settings()
     for kv in a.set:
         k, v = kv.split('=', 1)
-        setattr(st, k, type(getattr(st, k))(float(v)) if not isinstance(getattr(st, k), tuple) else eval(v))
+        cur = getattr(st, k)
+        setattr(st, k, eval(v) if isinstance(cur, tuple) else bool(float(v)) if isinstance(cur, bool)
+                else type(cur)(float(v)))
     vo = StereoVO(rect.K, rect.baseline, st)
     rows, t0, lost = [], time.time(), 0
     for seq, t, L, R in read_frames(frames_dir, start=s0 - first_row_seq, count=s1 - s0 + 1):

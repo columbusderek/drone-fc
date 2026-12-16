@@ -89,7 +89,7 @@ class VO(unittest.TestCase):
                           yaw=.3 * np.sin(2 * np.pi * k / n), tilt=.1 * np.sin(2 * np.pi * k / n)) for k in range(n + 1)]
 
     def test_fast_sweep(self):
-        """The sweep 3x faster (up to ~35 px/frame of image motion): the velocity prediction keeps the tracks."""
+        """The sweep 3x faster (up to ~35 px/frame of image motion, no blur): tracking and pose hold."""
         poses = self.sweep(55)
         err, rot, path, vo = self.run_path(poses)
         err0, rot0, _, _ = self.run_path(poses, predict=False)
