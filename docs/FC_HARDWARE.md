@@ -238,7 +238,7 @@ Things the Nucleo **cannot** test (first checked on the rev A board):
 4. The real connectors, harness lengths, ESD parts, and the ESC connector pin order.
 5. The PC3_C analog-switch pad for V5_SENSE (the Nucleo has PC3_C too, on the Arduino A2 header, so this can be tested partly).
 6. microSD socket, card detect and SDMMC signal quality at 50 MHz on short traces.
-7. Thermal: the MCU next to the IMU on a 36 mm board.
+7. Thermal: the MCU next to the IMU (about 7 mm between their courtyards on the 40 x 60 mm board).
 
 ---
 
@@ -401,7 +401,16 @@ Notes:
 
 ### 5.1 Outline
 
-- 36 x 36 mm, holes on a 30.5 mm square, **4.0 mm drilled for standard M3 soft grommets**
+- **40 x 60 mm, long side front to back** (decided by Derek 2026-12-15, replacing 36 x 36 mm), holes on a
+  **30.5 mm square centred on the board**, so it stacks on the V50A. Why: the parts' courtyards total about
+  1,800 mm², 79% of both sides of a 36 mm square once the grommet rings are removed; at 40 x 60 they are
+  about 40%. The two 12 mm ends beyond the hole square take connectors clear of the grommet rings, the IMU
+  sits at the centre of the hole square (the middle of the soft mount), and the board follows the
+  body's long axis towards the vision block and the rear. The hole square stays centred along the length
+  so the board's mass sits evenly on the four grommets. No standard frame plate fits it; the frame is
+  built around it. Placement plan: `hw/kicad/fc_rev_a_placement.svg`, from `hw/kicad/gen/placement.py`,
+  which checks every part against the edge, chamfers, grommet rings and the other parts.
+- Holes **4.0 mm drilled for standard M3 soft grommets**
   (decided 2026-12-15: the M3 grommets supplied with the V50A, 3 mm bore, 4 mm waist measured by
   Derek, so the same grommets fit both boards). 7 mm copper-free ring around each hole for the grommet flange.
 - Corner chamfers 3 mm. Arrow on the silkscreen pointing forward.
@@ -410,18 +419,18 @@ Notes:
   - L2: **solid GND, no splits, no traces.**
   - L3: 5V_MAIN and 3V3 pours, a few slow signals.
   - L4: signals, power parts on the bottom.
-- Two-sided assembly: top = MCU, IMU, baro, crystal, LEDs, buttons, connectors; bottom = power
-  section (TVS, FET, buck, inductor, LDO), microSD, ESD diodes. This keeps the buck on the other
+- Two-sided assembly: top = MCU, IMU and its LDO, baro, crystal, LEDs, buttons, all connectors; bottom =
+  power section (TVS, ideal diode, buck, inductor), microSD, ESD diodes. This keeps the buck on the other
   side of the ground plane from the IMU.
 
 ### 5.2 Rules
 
-1. **IMU** (BMI088) within 3 mm of the board centre, its axes along the board's X (forward) and Y, on
+1. **IMU** (BMI088) at the centre of the hole square (= board centre), its axes along the board's X (forward) and Y, on
    the top side. Keep-out around it (5 x 6 mm) with no vias, no traces on L1 or L4 under it; stitched
    GND ring. Its LDO directly next to it with 1 µF + 100 nF at the pins.
-2. **Buck** (inductor and switch node) on the bottom, in the rear corner by J_PWR, at least 10 mm
+2. **Buck** (inductor and switch node) on the bottom, in the rear-right corner under the J_PWR pads, at least 10 mm
    from the IMU. Small switch-node copper; input cap loop as tight as the footprint allows.
-3. **ESC connector and VBAT divider** at the rear edge, at least 10 mm from the IMU. The VBAT net runs
+3. **ESC connector and VBAT divider** on the left edge (facing the V50A's connector, see 5.3), at least 10 mm from the IMU. The VBAT net runs
    only from J_ESC's BAT+ pin to the 100k resistor, which sits right at the connector, so 6S never travels
    across the board.
 4. **DShot lines** from TIM1 pins straight to J_ESC, 47 Ω at the MCU, over unbroken GND.
@@ -444,7 +453,7 @@ Notes:
     - **IMU supply links:** a 0 Ω (0402) from the TPS7A2033 output to 3V3_IMU, fitted, and a second
       0 Ω footprint from 3V3 to 3V3_IMU, not fitted. If the LDO misbehaves, move the link and the
       IMU runs from the main 3V3. Removing both also unpowers the IMU to rule it out.
-    - **Fallback header:** an unpopulated 2.54 mm 1 x 9 footprint at the board edge with 3V3, GND,
+    - **Fallback header:** an unpopulated 2.54 mm 1 x 9 footprint across the rear, behind the rear grommets, with 3V3, GND,
       SCK, MISO, MOSI, CS_ACC, CS_GYRO, INT3, INT1, in the order of a common breakout. If the
       on-board IMU or its layout fails, a bought SPI BMI088 breakout plugs in here for the bench,
       with the on-board IMU unpowered (check on the scope that it doesn't load the bus).
@@ -454,10 +463,10 @@ Notes:
 
 | Edge | Connectors | Why |
 |---|---|---|
-| Front | J_JET, J_SYNC | Vision block is in front of the stack on its dampers |
-| Rear | J_PWR, J_VJET | UBEC and Jetson-regulator sense come from the battery side at the rear |
-| Left | J_ESC (to the V50A below), J_RC, USB-C | V50A connector is on its left edge (see below); receiver on the left rear arm; USB reachable from the side of the frame |
-| Right | J_GPS, J_RID, microSD | GPS mast and Remote ID on the right rear; SD card reachable from the side |
+| Front | J_SYNC, J_JET | Vision block is in front of the stack on its dampers |
+| Rear | J_RC (left), J_VJET, J_PWR pads (right) | Receiver on the left rear arm; UBEC and Jetson-regulator sense come from the battery side at the rear |
+| Left, between the grommets | J_ESC (front), USB-C (rear) | V50A connector is on its left edge (see below); USB reachable from the side of the frame |
+| Right, between the grommets | J_RID (front), J_GPS (rear); microSD on the bottom | GPS mast and Remote ID on the right rear; SD card reachable from the side |
 | Bottom side | buzzer pads | Buzzer taped under the stack |
 
 The exact position along each edge is set in layout.
