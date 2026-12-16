@@ -531,7 +531,10 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
    or fly at a FRIA. Plan: a standalone FAA-accepted broadcast module with its own GPS (e.g. BlueMark
    db120, Dronetag Beacon), 5 V powered, bought before D8: no firmware dependency. J_RID keeps 5 V, GND
    and UART so an FC-fed module still fits; with a standalone one only 5 V/GND are used. Not blocking the schematic.
-5. **UBEC:** which one on hand, its current rating (≥ 1.5 A needed, 3 A preferred) and set voltage.
+5. ~~**UBEC:**~~ **Decided 2026-12-15:** Derek's micro UBEC, 2-6S in, 5 V 3 A / 12 V 2 A selectable,
+   used at **5 V** (3 A = 2.6x the 1.16 A worst case). Before it is ever connected to the FC: set 5 V,
+   power it alone from a bench supply or pack, and meter the output (no load, then with a ~1 A load).
+   Input soldered to the V50A's battery pads (section 3).
 6. **J_PWR:** JST-GH 4 (pluggable) or solder pads (more robust)? Solder pads are more usual on 30 mm FCs.
 7. **USB back-feed:** accept the P-FET back-feed when only USB is connected (3.1), or spend an
    LM66100 ideal diode on it?
