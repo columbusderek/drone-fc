@@ -387,10 +387,10 @@ Notes:
   8-pin connector in this order along its length: **−(GND), +(BAT+), 1, 2, 3, 4, CURR, TELE**.
   This is not the order earlier assumed (VBAT, GND, CURR, TLM, M1–M4), so J_ESC follows the V50A.
   The board's own silkscreen beside the socket (close-up of the same drawing) puts CURR and TELE at
-  the end nearer corner ②, so **GND is at the end nearer corner ④**. Still to confirm with a meter,
-  ESC unpowered: whether the supplied 8P/8P harness is straight or reversed (battery − pad to the two
-  end pins of the harness's free plug). J_ESC is then laid out so each signal lands on its
-  own name through that harness. BAT+ on this connector is the full pack voltage: it only feeds
+  the end nearer corner ②, so **GND is at the end nearer corner ④**. T-Motor's list is in pin order, so GND is pin 1.
+  Derek: the supplied 8P/8P harness is straight through (2026-12-15), so J_ESC copies the V50A:
+  pin 1 GND ... pin 8 TLM. Before the first connection (both boards unpowered): beep J_ESC pin 1 to
+  the V50A's battery − pad through the harness, and pin 2 to its battery + pad. BAT+ on this connector is the full pack voltage: it only feeds
   the VBAT divider, which sits right at J_ESC.
 - Motor numbers on the ESC connector (M1–M4) are ESC channels, not arm positions. The firmware's
   motor order (M0 front-right, M1 rear-right, M2 rear-left, M3 front-left) is mapped to ESC channels
@@ -517,9 +517,9 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 
 ## 7. Open questions for Derek
 
-1. **ESC 8-pin order on your V50A** (section 4.3): signal order known from T-Motor's drawing
-   (GND, BAT+, M1–M4, CURR, TELE; it has both CURR and TLM); GND at the socket end nearer corner ④
-   (silkscreen). Still needed, ESC unpowered: is the supplied 8P/8P harness straight or reversed. Also: is it the V50A or V50A SE,
+1. ~~**ESC 8-pin order on your V50A**~~ **Decided 2026-12-15:** J_ESC pin 1–8 = GND, VBAT, M1, M2,
+   M3, M4, CURR, TLM (T-Motor drawing and silkscreen; harness straight through). Still open from this
+   question: V50A or V50A SE, and the CURR scale (mV/A). Also: is it the V50A or V50A SE,
    and does it have a current-sensor output (CURR) and a telemetry pad (TLM)? Current scale (mV/A)?
 2. ~~**MCU:** OK to order the **STM32H743VGT6** (1 MB) instead of the out-of-stock VIT6?~~
    **Decided 2026-12-15: STM32H743VGT6** (Derek). Stock is confirmed when the BOM is loaded for the order;
