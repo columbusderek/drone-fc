@@ -11,11 +11,11 @@ PE5,SPI4_MISO,BARO_MISO,flight,internal,BMP581 SDO
 PE6,SPI4_MOSI,BARO_MOSI,flight,internal,BMP581 SDI
 PE4,GPIO_Output,BARO_CS,flight,internal,BMP581 CSB; idle high
 PE3,GPXTI3,BARO_INT,flight,internal,BMP581 INT data-ready
-PD1,UART4_TX,GPS_TX,flight,J_GPS,FC TX to GPS RX; 230400 after UBX config (M10 boots at 38400)
+PD1,UART4_TX,GPS_TX,flight,J_GPS,FC TX to GPS RX; 230400 after UBX config (Holybro M10 boots at 115200)
 PD0,UART4_RX,GPS_RX,flight,J_GPS,GPS TX to FC RX
 PB8,I2C1_SCL,MAG_SCL,flight,J_GPS,compass on GPS mast; 400 kHz; 2.2k pull-ups on board
 PB9,I2C1_SDA,MAG_SDA,flight,J_GPS,
-PA0,TIM5_CH1,GPS_PPS,flight,J_GPS,input capture on 32-bit TIM5 (1 MHz system timebase)
+PA0,TIM5_CH1,GPS_PPS,flight,pad,input capture on 32-bit TIM5 (1 MHz system timebase)
 PC7,USART6_RX,RC_IBUS,flight,J_RC,FS-iA6B i-BUS servo port; 115200 8N1 not inverted
 PC6,USART6_TX,RC_SENS,flight,J_RC,optional i-BUS sensor port (half-duplex telemetry)
 PE9,TIM1_CH1,DSHOT_M0,flight,J_ESC,bidir DShot600; DMA request TIM1_CH1; M0 front-right

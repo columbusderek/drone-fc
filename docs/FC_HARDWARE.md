@@ -34,9 +34,9 @@ Files:
 |---|---|---|---|---|
 | BMI088 IMU | Gyro 2 kHz + accel, drives the control loop | SPI1 (alone on the bus), CS_ACC + CS_GYRO, INT3 (gyro DRDY) → EXTI7, INT1 (accel DRDY) → EXTI8 | 7.5 MHz SCK; gyro 2 kHz, accel 1.6 kHz | on board |
 | BMP581 baro | Altitude | SPI4 (own bus), CS, INT → EXTI3 | 7.5 MHz SCK; 50 Hz | on board, foam over port |
-| M10 GPS | Position, time | UART4 | 230400 (boots at 38400, configured by UBX) | J_GPS, JST-GH 8 |
+| M10 GPS | Position, time | UART4 | 230400 (Holybro M10 boots at 115200; driver tries 115200 then 38400, then UBX set-up) | J_GPS, JST-GH 6 |
 | Compass on GPS mast | Heading | I2C1 | 400 kHz | J_GPS |
-| GPS PPS | Time base sync | TIM5_CH1 input capture | 1 Hz | J_GPS |
+| GPS PPS | Time base sync | TIM5_CH1 input capture | 1 Hz | pad next to J_GPS (the Micro M10 has no PPS output) |
 | FS-iA6B i-BUS | RC input | USART6 RX | 115200, 7 ms frames | J_RC, JST-GH 4 |
 | i-BUS sensor (optional) | Telemetry to the transmitter | USART6 TX | 115200 | J_RC |
 | 4 x bidirectional DShot600 | Motor commands out, eRPM in on the same pin | TIM1 CH1–CH4, one DMA stream per channel | 600 kbit/s, every 2 kHz loop | J_ESC, JST-SH 8 |
@@ -104,11 +104,11 @@ python tools/pinmap.py --md
 | PE13 | 43 | TIM1_CH3 | AF1 | DSHOT_M2 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH3; M2 rear-left |
 | PE14 | 44 | TIM1_CH4 | AF1 | DSHOT_M3 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH4; M3 front-left |
 | PE9 | 39 | TIM1_CH1 | AF1 | DSHOT_M0 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH1; M0 front-right |
-| PA0 | 22 | TIM5_CH1 | AF2 | GPS_PPS | flight | J_GPS | input capture on 32-bit TIM5 (1 MHz system timebase) |
+| PA0 | 22 | TIM5_CH1 | AF2 | GPS_PPS | flight | pad | input capture on 32-bit TIM5 (1 MHz system timebase) |
 | PB8 | 95 | I2C1_SCL | AF4 | MAG_SCL | flight | J_GPS | compass on GPS mast; 400 kHz; 2.2k pull-ups on board |
 | PB9 | 96 | I2C1_SDA | AF4 | MAG_SDA | flight | J_GPS |  |
 | PD0 | 81 | UART4_RX | AF8 | GPS_RX | flight | J_GPS | GPS TX to FC RX |
-| PD1 | 82 | UART4_TX | AF8 | GPS_TX | flight | J_GPS | FC TX to GPS RX; 230400 after UBX config (M10 boots at 38400) |
+| PD1 | 82 | UART4_TX | AF8 | GPS_TX | flight | J_GPS | FC TX to GPS RX; 230400 after UBX config (Holybro M10 boots at 115200) |
 | PC6 | 63 | USART6_TX | AF7 | RC_SENS | flight | J_RC | optional i-BUS sensor port (half-duplex telemetry) |
 | PC7 | 64 | USART6_RX | AF7 | RC_IBUS | flight | J_RC | FS-iA6B i-BUS servo port; 115200 8N1 not inverted |
 | PB6 | 92 | USART1_TX | AF7 | RID_TX | flight | J_RID | Remote ID module MAVLink OpenDroneID 57600 |
@@ -366,7 +366,7 @@ stay drop-ins for a later run.
 | Ref | Connector | LCSC # | LCSC / JLC stock | Pins (1 → n) |
 |---|---|---|---|---|
 | J_ESC | JST SM08B-SRSS-TB, SH 1.0 mm 8-pin | C160407 | 143,805 / 146,231 | **Decided 2026-12-15:** GND, VBAT (BAT+), M1, M2, M3, M4, CURR, TLM, as the V50A (straight-through harness) |
-| J_GPS | JST-GH 8 (SH-SM08B-GHS-TB clone) | C42376901 | 72,595 / 45,246 | 5V, GND, GPS_TX(FC→GPS), GPS_RX, SCL, SDA, PPS, 3V3 (spare) |
+| J_GPS | JST SM06B-GHS-TB, GH 6 | C133065 | 28,245 / 29,262 | **Decided 2026-12-15**, Holybro Micro M10 order for its 1:1 cable: 5V, GPS_TX (FC→module RX), GPS_RX (module TX→FC), SCL, SDA, GND. PPS on its own pad |
 | J_RC | JST SM04B-GHS-TB, GH 4 | C189895 | 44,885 / 47,523 | 5V, GND, IBUS (RX), SENS (TX) |
 | J_RID | JST SM04B-GHS-TB, GH 4 | C189895 | as above | 5V, GND, TX, RX |
 | J_JET | JST SM06B-GHS-TB, GH 6 | C133065 | 28,245 / 29,262 | GND, TX, RX, CTS, RTS, GND |
@@ -502,7 +502,7 @@ Signal runs (left side of the frame; twisted with their ground):
 | Run | From → to | Wires | FC connector | Length (est.) |
 |---|---|---|---|---|
 | S1 ESC | FC J_ESC → V50A | 8, 1 mm SH harness supplied with the ESC | JST-SH 8 | 30 mm |
-| S2 GPS | FC J_GPS → M10 on mast | 7–8 | JST-GH 8 | 150 mm |
+| S2 GPS | FC J_GPS → M10 on mast | 6 | JST-GH 6 (Holybro cable) | 150 mm |
 | S3 Receiver | FC J_RC → FS-iA6B i-BUS servo port | 4 (or 3) | JST-GH 4 | 100 mm |
 | S4 Remote ID | FC J_RID → RID module | 4 | JST-GH 4 | 100 mm |
 | S5 Jetson | FC J_JET → Jetson 40-pin header UART (Orin Nano: TX 8, RX 10, RTS 11, CTS 36; check for the module used) | 6 | JST-GH 6 | 150 mm |
@@ -541,12 +541,13 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
    board holes 4.0 mm. Derek's isolation pads suit the GPS / Remote ID
    modules or the vision block, not the bolted stack.
 9. **Sync board:** the Pico (RP2040) sync board at 3.3 V logic — is the 10-pin J_SYNC set right, or does
-   the B0266 HAT sync come in on a separate wire?
-10. **Two-sided assembly** at JLCPCB costs more than one-sided. OK, or try to fit everything on top?
+   the B0266 HAT sync come in on a separate wire? **Not blocking (Derek, 2026-12-15):** J_SYNC stays as
+   designed (generic 3.3 V lines); the sync wiring is settled when the vision block is built.
+10. ~~**Two-sided assembly**~~ **Decided 2026-12-15: two-sided** (power parts on the bottom, away from the IMU).
 11. **J_GPS and the Holybro Micro M10** (the GPS now ordered for the rig). It has a JST-GH **6**-pin
     in the order 5V, RX, TX, SCL, SDA, GND, with no PPS pin, and its UART defaults to 115200 (the
-    driver tries 115200 and 38400 before UBX set-up). Make J_GPS a GH-6 in that order so the module
-    plugs straight in, with PPS on its own pad, or keep the GH-8 above and make an adapter cable?
+    driver tries 115200 and 38400 before UBX set-up). **Decided 2026-12-15: J_GPS is a GH-6 in the
+    module's order** (plugs straight in), PPS on its own pad.
 
 ---
 
