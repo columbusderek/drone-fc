@@ -403,8 +403,8 @@ Notes:
 ### 5.1 Outline
 
 - 36 x 36 mm, holes on a 30.5 mm square, **4.0 mm drilled for standard M3 soft grommets**
-  (decided 2026-12-15: none on hand, so the board takes the common size; the V50A's box may include
-  a set). 7 mm copper-free ring around each hole for the grommet flange.
+  (decided 2026-12-15: the M3 grommets supplied with the V50A, 3 mm bore, 4 mm waist measured by
+  Derek, so the same grommets fit both boards). 7 mm copper-free ring around each hole for the grommet flange.
 - Corner chamfers 3 mm. Arrow on the silkscreen pointing forward.
 - 4 layers, 1.6 mm, 1 oz outer / 0.5 oz inner, JLCPCB standard stack-up (JLC04161H-7628):
   - L1: parts, signals.
@@ -532,8 +532,8 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 6. **J_PWR:** JST-GH 4 (pluggable) or solder pads (more robust)? Solder pads are more usual on 30 mm FCs.
 7. **USB back-feed:** accept the P-FET back-feed when only USB is connected (3.1), or spend an
    LM66100 ideal diode on it?
-8. ~~**Grommets:**~~ **Decided 2026-12-15:** none on hand; board holes 4.0 mm for standard M3 soft
-   grommets (check the V50A's box, else buy a pack). Derek's isolation pads suit the GPS / Remote ID
+8. ~~**Grommets:**~~ **Decided 2026-12-15:** the V50A's M3 grommets (3 mm bore, 4 mm waist);
+   board holes 4.0 mm. Derek's isolation pads suit the GPS / Remote ID
    modules or the vision block, not the bolted stack.
 9. **Sync board:** the Pico (RP2040) sync board at 3.3 V logic — is the 10-pin J_SYNC set right, or does
    the B0266 HAT sync come in on a separate wire?
