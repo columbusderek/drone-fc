@@ -46,6 +46,13 @@ def main():
     rec = Recorder(src, out, a.scale, printer=lambda m: print(m, flush=True),
                    settings=dict(camera=a.source or a.camera, rotate=a.rotate, calibration=a.calib,
                                  calibration_created=cal.get('created')))
+    import signal
+
+    def _term(*_):                      # kill / timeout / ssh hang-up: stop as Ctrl+C does (files closed cleanly)
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, _term)
+    if hasattr(signal, 'SIGHUP'):
+        signal.signal(signal.SIGHUP, _term)
     print(f'recording to {out} at {a.scale:g} size; Ctrl+C to stop', flush=True)
     last = time.time()
     try:
