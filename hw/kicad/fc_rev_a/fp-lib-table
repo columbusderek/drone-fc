@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "fc_rev_a")(type "KiCad")(uri "${KIPRJMOD}/fc_rev_a.pretty")(options "")(descr "FC rev A project footprints"))
+)

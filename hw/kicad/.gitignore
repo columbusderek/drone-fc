@@ -1,0 +1,9 @@
+# KiCad outputs and caches (regenerate with kicad-cli)
+erc.json
+fc_rev_a.net
+fc_rev_a/*-backups/
+fc_rev_a/*.kicad_prl
+fc_rev_a/fp-info-cache
+fc_rev_a/#auto_saved_files#
+gen/__pycache__/
+_preview/

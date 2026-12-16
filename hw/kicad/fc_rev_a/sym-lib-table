@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "fc_rev_a")(type "KiCad")(uri "${KIPRJMOD}/fc_rev_a.kicad_sym")(options "")(descr "FC rev A project symbols"))
+)

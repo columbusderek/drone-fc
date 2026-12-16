@@ -1,7 +1,7 @@
 # FC PCB rev A: hardware design (D5)
 
-Status: **design document for review. No schematic yet.** KiCad capture starts only after Derek
-has reviewed this file and answered the open questions in section 7.
+Status: **reviewed by Derek 2026-12-15; KiCad schematic captured the same day** (`hw/kicad/`, generated
+from `hw/kicad/gen/design.py`; ERC 0 errors, netlist checked against `hw/pinmap.csv`). Layout not started.
 
 Goal: one 30.5 mm board that flies the 7" 6S quad now, and already carries every connection the
 vision system (Jetson, stereo beam, Pico sync board) will need, so adding them needs no respin.
@@ -551,11 +551,38 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 
 ---
 
-## 8. Next steps (after review)
+## 8. Schematic capture (2026-12-15)
+
+`hw/kicad/fc_rev_a/`, four sheets (MCU, Power, Sensors, Connectors), 152 parts, 120 nets. Built by
+`hw/kicad/gen/build.py` from `design.py`; see `hw/kicad/README.md`. Checks: KiCad ERC 0 errors, 1 warning
+(TF-01A footprint not drawn yet); KiCad's netlist matches all 60 MCU pins in `pinmap.csv`, no
+single-node nets, connector pinouts as decided. PDF: `hw/kicad/fc_rev_a_schematic.pdf`.
+
+Values chosen during capture (not in the sections above):
+
+| Item | Choice | Why |
+|---|---|---|
+| 3V3 buck feedback | 100k / 22.1k (0.6 V ref) | 3.31 V |
+| HSE load caps | 2 x 10 pF | 8 pF crystal, ~3 pF stray |
+| VCAP | 2.2 µF on each of the two pins, separate nets | H743 LDO mode |
+| VDDA, VREF+ | from 3V3 through a 0402 ferrite (BLM15AG121), 1 µF + 2 x 100 nF | |
+| BOOT0 | 10k to GND, button to 3V3; NRST 100 nF + button to GND, also on TC2030 | DFU and reset |
+| IMU / baro chip selects | 10k pull-ups (IMU to 3V3_IMU, baro to 3V3) | deselected while the MCU boots |
+| microSD | 10k pull-ups on CMD, D0–D3 and card detect; 22 Ω on CK; 10 µF + 100 nF | SD spec |
+| DShot | 47 Ω at the MCU, 10k pull-up to 3V3, ESD at the connector | as 2.4 |
+| DShot → ESC channel | wired in hardware: M0 (PE9) → ESC 1, M1 (PE11) → 3, M2 (PE13) → 4, M3 (PE14) → 2 | the 5.3 mapping, so firmware motor index = timer channel; firmware can still remap |
+| ESC current input | 1k series + 10 nF | filter and pin protection |
+| I2C pull-ups | 2.2k to 3V3 on MAG and SYNC buses | 400 kHz |
+| ESD | TPESD9B5.0ST5G on 26 external signal lines; not on VBAT_ESC or VJET12 (above 5 V; the 100k dividers protect those pins) | |
+| LM66100 | ~CE to GND (always on), ST unused | **check against the datasheet's reverse-polarity section before layout** |
+| Mounting holes | 4.0 mm plated, 5 mm pad, all on net CHASSIS; 0 Ω to GND not fitted | 5.2 rule 10 |
+| BMP581 footprint | drawn from BST-BMP581-DS004-13 fig. 32: pads 0.325 x 0.3, pitch 0.5, rows 1.525 apart, no mask under the part | project library |
+
+## 9. Next steps (after review)
 
 1. Derek answers section 7; this document is updated.
 2. Open `hw/fc_rev_a.ioc` in CubeMX once and commit its re-saved version.
-3. KiCad schematic (only then), with ERC; then placement and routing per section 5; DRC with
+3. ~~KiCad schematic, with ERC~~ (done, section 8); then the TF-01A footprint, placement and routing per section 5; DRC with
    JLCPCB's rules; BOM and CPL with the LCSC numbers above.
 4. Order 5 bare boards and have 2–3 assembled: a spare if one is damaged in bring-up, and a
    second board to compare IMU noise against (IMU_TEST_RIG.md T3).
