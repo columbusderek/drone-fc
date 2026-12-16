@@ -25,7 +25,7 @@ PE14,TIM1_CH4,DSHOT_M3,flight,J_ESC,bidir DShot600; DMA request TIM1_CH4; M3 fro
 PE0,UART8_RX,ESC_TLM,flight,J_ESC,optional ESC serial telemetry 115200
 PE1,UART8_TX,ESC_TLM_TX,flight,testpad,unused by ESCs; test pad only (CubeMX async mode needs a TX pin)
 PC0,ADC1_INP10,VBAT_SENSE,flight,J_ESC,100k/10k divider; 36.3 V full scale
-PB1,ADC1_INP5,CURR_SENSE,flight,J_ESC,ESC current output; scale TBD (open question)
+PB1,ADC1_INP5,CURR_SENSE,flight,J_ESC,ESC current output; scale not published, measured in D4
 PC8,SDMMC1_D0,SD_D0,flight,internal,microSD 4-bit
 PC9,SDMMC1_D1,SD_D1,flight,internal,
 PC10,SDMMC1_D2,SD_D2,flight,internal,

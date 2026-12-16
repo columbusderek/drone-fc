@@ -97,7 +97,7 @@ python tools/pinmap.py --md
 | Pin | LQFP100 # | Signal | AF | Net | Group | Connector | Notes |
 |---|---|---|---|---|---|---|---|
 | PD14 | 61 | TIM4_CH3 | AF2 | BUZZER | flight | J_BUZ | PWM into AO3400A low-side switch |
-| PB1 | 35 | ADC1_INP5 |  | CURR_SENSE | flight | J_ESC | ESC current output; scale TBD (open question) |
+| PB1 | 35 | ADC1_INP5 |  | CURR_SENSE | flight | J_ESC | ESC current output; scale not published, measured in D4 |
 | PC0 | 15 | ADC1_INP10 |  | VBAT_SENSE | flight | J_ESC | 100k/10k divider; 36.3 V full scale |
 | PE0 | 97 | UART8_RX | AF8 | ESC_TLM | flight | J_ESC | optional ESC serial telemetry 115200 |
 | PE11 | 41 | TIM1_CH2 | AF1 | DSHOT_M1 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH2; M1 rear-right |
@@ -245,7 +245,7 @@ Things the Nucleo **cannot** test (first checked on the rev A board):
 ## 3. Power tree
 
 ```
- UBEC 5 V (own 6S lead) ──J_PWR──► TVS SMAJ5.0A ─► AO3401A (reverse-polarity P-FET) ─┐
+ UBEC 5 V (own 6S lead) ──J_PWR──► TVS SMAJ5.0A ─► LM66100 (ideal diode)            ─┐
                                                                                     ├─► 5V_MAIN ──┬─► TLV62569 buck ─► 3V3 (MCU, SD, baro, LEDs, I/O)
  USB-C VBUS ──► USBLC6 ─► B5819W Schottky ─────────────────────────────────────────┘             ├─► TPS7A2033 LDO ─► 3V3_IMU (BMI088 VDD + VDDIO only)
                                                                                                   ├─► polyfuse 0.5 A ─► 5V to J_GPS, J_RC
@@ -260,16 +260,15 @@ Things the Nucleo **cannot** test (first checked on the rev A board):
 | Rail | Source | Protection | Notes |
 |---|---|---|---|
 | 5V_IN | External UBEC (on hand), own lead from the pack | SMAJ5.0A TVS at the connector (clamps ~9 V at 40 A), 22 µF + 100 nF | The V50A has no BEC. UBEC set to 5.0–5.3 V |
-| 5V_MAIN | 5V_IN through AO3401A, or USB VBUS through a B5819W | P-FET blocks a reversed UBEC lead (gate to GND; ~60 mΩ at 4.5 V, 60 mV drop at 1 A) | 47 µF bulk |
+| 5V_MAIN | 5V_IN through an LM66100 ideal diode, or USB VBUS through a B5819W | LM66100 blocks a reversed UBEC lead and any current back out of J_PWR (~80 mΩ; 1.5 A rating vs the 1.16 A worst case) | 47 µF bulk |
 | 3V3 | TLV62569DBVR 2 A buck, 2.2 µH, 1.5 MHz | Output 22 µF | Feeds the MCU (VDD, VDDA via ferrite + 1 µF/100 nF, VBAT pin), microSD, BMP581, LEDs, pull-ups, 3V3 on J_SYNC |
 | 3V3_IMU | TPS7A2033 LDO from 5V_MAIN (not from the buck: the buck's ripple never reaches it) | — | Only the BMI088 (VDD and VDDIO). 7 µVrms noise, 300 mA, ~5 mA load |
 | VBAT sense | J_ESC VBAT pin | 100k (0805, 150 V) / 10k + 100 nF; 36.3 V full scale | Rated for 6S (25.2 V) plus 10 V spikes; even at 35 V the pin sees 3.2 V, and the 100k limits any fault current to < 0.35 mA |
 | VJET12 sense | J_VJET | 100k / 12k + 100 nF; 30.8 V full scale | Survives a 6S lead plugged in by mistake |
 | V5 sense | 5V_MAIN | 10k / 10k + 10 nF into PC3_C | Brown-out detector (3.3) |
 
-Back-feed: with only USB connected, 5V_MAIN (≈4.7 V) reaches J_PWR through the P-FET's channel. That
-is harmless to an unplugged connector and to a UBEC with its pack disconnected (most Betaflight FCs
-do the same). If it matters, an LM66100 ideal diode replaces the P-FET (open question 7).
+Back-feed (decided 2026-12-15): an LM66100 ideal diode replaces the earlier AO3401A P-FET, so with only
+USB connected nothing reaches J_PWR or the UBEC. LCSC number and stock checked when the BOM is loaded.
 
 ### 3.2 Current budget
 
@@ -334,7 +333,7 @@ Stock checked on 2026-12-06 from LCSC's product API and the JLCPCB parts databas
 | 3V3 buck | TI TLV62569DBVR, SOT-23-5, 2 A | C141836 | 297,090 | 368,339 | |
 | Buck inductor | Taiyo Yuden MAMK2520T2R2M, 2.2 µH 1008 | C92925 | 6,510 | 6,966 | 1.9 A sat; enough for 0.6 A peak |
 | IMU LDO | TI TPS7A2033PDBVR, SOT-23-5 | C2862740 | 164,880 | 189,812 | Alt: LP5907MFX-3.3 C5370990 (TP clone, 167k) |
-| Reverse-polarity FET | AO3401A, SOT-23 | C15127 | 767,720 | 1,331,743 | JLC basic |
+| Ideal diode (5V_IN) | TI LM66100DCKR, SC-70-6 | at BOM time | — | — | Decided 2026-12-15; replaces the AO3401A P-FET (back-feed and reverse polarity) |
 | Buzzer FET | AO3400A, SOT-23 | C20917 | 446,510 | 1,059,771 | JLC basic |
 | Buzzer flyback | 1N4148WS, SOD-323 | C2128 | 2,576,650 | 4,547,818 | JLC basic |
 | USB ORing diode | B5819W, SOD-123 | C8598 | 1,207,640 | — | |
@@ -373,7 +372,7 @@ stay drop-ins for a later run.
 | J_JET | JST SM06B-GHS-TB, GH 6 | C133065 | 28,245 / 29,262 | GND, TX, RX, CTS, RTS, GND |
 | J_SYNC | JST SM10B-GHS-TB, GH 10 | C2683602 | 36,640 / 36,721 | 5V, 3V3, GND, TX, RX, SCL, SDA, FSYNC, GPIO1, GPIO2 |
 | J_VJET | JST-GH 2 (XY-SM02B-GHS-TB clone) | C54582897 | 6,000 / 6,070 | VJET12, GND. **Genuine SM02B-GHS-TB (C189893) is out of stock** |
-| J_PWR | JST-GH 4 or two solder pads | C189895 | as above | 5V, 5V, GND, GND (GH is rated 1 A/pin; 2 pins each way give 2 A) |
+| J_PWR | **Solder pads** (decided 2026-12-15): 5V and GND, each sized for 20 AWG | — | — | Lighter and vibration-proof; UBEC leads soldered on |
 | J_USB | USB-C TYPE-C-31-M-12, 16-pin | C165948 | 332,375 / 358,540 | 5.1k CC pull-downs on CC1 and CC2 |
 | microSD | HRO TF-01A push-push with detect | C91145 | 95,510 / 95,558 | |
 | SWD | Tag-Connect TC2030-NL footprint | — | — | no part; pogo cable |
@@ -493,7 +492,7 @@ Power runs (right side of the frame):
 | P1 Main | Battery XT60 → ESC pads | 12 AWG silicone | XT60 + solder | 120 mm |
 | P2 ESC bulk cap | ESC pads | 35 V 1000 µF low-ESR (or 2 x 470 µF) | solder | short |
 | P3 UBEC in | ESC battery pads → UBEC | 22 AWG | solder | 60 mm |
-| P4 FC 5 V | UBEC out → FC J_PWR | 22 AWG pair (26 AWG in GH crimps x2) | JST-GH 4 | 80 mm |
+| P4 FC 5 V | UBEC out → FC J_PWR | 22 AWG pair | soldered to pads | 80 mm |
 | P5 Jetson supply in | XT60 pigtail → D36V50F12, 220 µF 50 V at its input | 18 AWG | solder / XT30 | 100 mm |
 | P6 Jetson supply out | D36V50F12 → Jetson barrel jack | 18 AWG | 5.5 x 2.5 mm PP3-002B | 150 mm |
 | P7 Motors | ESC → motors | motor leads | solder | per arm |
@@ -520,8 +519,9 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 
 1. ~~**ESC 8-pin order on your V50A**~~ **Decided 2026-12-15:** J_ESC pin 1–8 = GND, VBAT, M1, M2,
    M3, M4, CURR, TLM (T-Motor drawing and silkscreen; harness straight through). Still open from this
-   question: V50A or V50A SE, and the CURR scale (mV/A). Also: is it the V50A or V50A SE,
-   and does it have a current-sensor output (CURR) and a telemetry pad (TLM)? Current scale (mV/A)?
+   question: settled 2026-12-15 from T-Motor's spec sheet: **V50A** (not SE), 50 A / 55 A peak,
+   10–27 V (3–6S), 18.5 g, 30.5 mm M3, BLHeli_32 (TMOTOR T4 02). The CURR scale is not published:
+   measured in D4 (props off) against a clamp meter or a known load.
 2. ~~**MCU:** OK to order the **STM32H743VGT6** (1 MB) instead of the out-of-stock VIT6?~~
    **Decided 2026-12-15: STM32H743VGT6** (Derek). Stock is confirmed when the BOM is loaded for the order;
    if it has gone, the fallback is the H723/H725 with a new pin map.
@@ -535,9 +535,8 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
    used at **5 V** (3 A = 2.6x the 1.16 A worst case). Before it is ever connected to the FC: set 5 V,
    power it alone from a bench supply or pack, and meter the output (no load, then with a ~1 A load).
    Input soldered to the V50A's battery pads (section 3).
-6. **J_PWR:** JST-GH 4 (pluggable) or solder pads (more robust)? Solder pads are more usual on 30 mm FCs.
-7. **USB back-feed:** accept the P-FET back-feed when only USB is connected (3.1), or spend an
-   LM66100 ideal diode on it?
+6. ~~**J_PWR:**~~ **Decided 2026-12-15: solder pads.**
+7. ~~**USB back-feed:**~~ **Decided 2026-12-15: LM66100 ideal diode** in place of the P-FET (3.1).
 8. ~~**Grommets:**~~ **Decided 2026-12-15:** the V50A's M3 grommets (3 mm bore, 4 mm waist);
    board holes 4.0 mm. Derek's isolation pads suit the GPS / Remote ID
    modules or the vision block, not the bolted stack.
