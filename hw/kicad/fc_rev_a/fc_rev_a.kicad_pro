@@ -353,6 +353,25 @@
         "via_diameter": 0.6,
         "via_drill": 0.3,
         "wire_width": 6,
+        "name": "Plane",
+        "clearance": 0.15,
+        "track_width": 0.25,
+        "priority": 3
+      },
+      {
+        "bus_width": 12,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
         "name": "HV",
         "clearance": 0.3,
         "track_width": 0.25,
@@ -386,7 +405,7 @@
     "netclass_patterns": [
       {
         "netclass": "Power",
-        "pattern": "5V_IN"
+        "pattern": "/Power/5V_IN"
       },
       {
         "netclass": "Power",
@@ -402,27 +421,27 @@
       },
       {
         "netclass": "Power",
-        "pattern": "3V3"
+        "pattern": "/Power/VBUS"
       },
       {
         "netclass": "Power",
-        "pattern": "VBUS"
+        "pattern": "/Power/BUCK_SW"
       },
       {
         "netclass": "Power",
-        "pattern": "BUCK_SW"
+        "pattern": "/Connectors/VJET12"
       },
       {
-        "netclass": "Power",
-        "pattern": "VJET12"
-      },
-      {
-        "netclass": "Power",
+        "netclass": "Plane",
         "pattern": "GND"
       },
       {
+        "netclass": "Plane",
+        "pattern": "3V3"
+      },
+      {
         "netclass": "HV",
-        "pattern": "VBAT_ESC"
+        "pattern": "/Connectors/VBAT_ESC"
       },
       {
         "netclass": "USB",
@@ -445,7 +464,13 @@
     "bus_aliases": {},
     "legacy_lib_dir": "",
     "legacy_lib_list": [],
-    "top_level_sheets": []
+    "top_level_sheets": [
+      {
+        "filename": "fc_rev_a.kicad_sch",
+        "name": "fc_rev_a",
+        "uuid": "00000000-0000-0000-0000-000000000000"
+      }
+    ]
   },
   "sheets": [],
   "text_variables": {},

@@ -148,6 +148,7 @@ def place_all(board, fps, comps, placed, V, crtyd_box, flip):
     for ref, fp in fps.items():
         if ref in placed:
             B.add(fp, 'bot' if fp.IsFlipped() else 'top')
+    B.occ['bot'].append(('Y1-under', crtyd_box(fps['Y1'])))     # 5.2 rule 5: nothing under the crystal
     used = set()
     missing = [r for r in fps if r not in placed and r not in RULES]
     if missing:

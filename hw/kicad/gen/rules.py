@@ -20,13 +20,18 @@ CLASSES = [
     dict(BASE, name='Default', clearance=0.15, track_width=0.15, priority=2147483647),
     # supply rails and their returns into pours; 0.5 mm carries ~1.5 A on 1 oz outer copper
     dict(BASE, name='Power', clearance=0.2, track_width=0.5, priority=0),
+    # GND and 3V3 have planes (In1, In2): short 0.25 mm stubs from pads to vias, fine-pitch friendly
+    dict(BASE, name='Plane', clearance=0.15, track_width=0.25, priority=3),
     # 6S battery sense: only J_ESC pin 2 to the 100k, extra clearance for 25 V
     dict(BASE, name='HV', clearance=0.3, track_width=0.25, priority=1),
     # USB 2.0 full speed (the H743's internal FS PHY, 12 Mbit/s): routed as a pair, impedance not critical
     dict(BASE, name='USB', clearance=0.15, track_width=0.2, diff_pair_width=0.2, diff_pair_gap=0.2, priority=2),
 ]
-PATTERNS = [('Power', p) for p in ('5V_IN', '5V_MAIN', '5V_EXT1', '5V_EXT2', '3V3', 'VBUS', 'BUCK_SW', 'VJET12', 'GND')] + \
-           [('HV', 'VBAT_ESC'), ('USB', 'USB_D*')]
+# patterns match the full net name, which carries the sheet path for sheet-local nets
+PATTERNS = [('Power', p) for p in ('/Power/5V_IN', '5V_MAIN', '5V_EXT1', '5V_EXT2', '/Power/VBUS', '/Power/BUCK_SW',
+                                   '/Connectors/VJET12')] + \
+           [('Plane', 'GND'), ('Plane', '3V3')] + \
+           [('HV', '/Connectors/VBAT_ESC'), ('USB', 'USB_D*')]
 
 
 def main():
