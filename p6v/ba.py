@@ -31,9 +31,9 @@ def _project(T, X, kf, lm, K, b):
     return p, Xc
 
 
-def _residuals(T, X, kf, lm, meas, has_r, K, b):
+def _residuals(T, X, kf, lm, meas, has_r, K, b, sig):
     p, Xc = _project(T, X, kf, lm, K, b)
-    r = p - meas
+    r = (p - meas) / sig[:, None]
     r[~has_r, 2] = 0
     return r, Xc
 
@@ -45,9 +45,11 @@ def _robust(r, k):
     return w, cost.sum(), e
 
 
-def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0):
+def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0, sigma=None):
     """T_cw (m,4,4); X (n,3); per observation: keyframe index kf (k,), point index lm (k,), uv (k,2), ur (k,) nan
-    where the right eye has no match. Poses [0:fixed] are held (gauge). Points need >= 3 measured coordinates.
+    where the right eye has no match; sigma (k,) the sighting's uncertainty in px units (1 = normal; larger for
+    sightings taken while the image moved fast). Poses [0:fixed] are held (gauge). Points need >= 3 measured
+    coordinates. Errors returned are in pixels.
     Returns (T_cw, X, err_px per observation, info)."""
     T, X = np.array(T_cw, float), np.array(X, float)
     kf, lm = np.asarray(kf), np.asarray(lm)
@@ -56,7 +58,8 @@ def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0
     meas = np.column_stack([uv, np.where(has_r, ur, 0)])
     fx, fy = K[0, 0], K[1, 1]
     free = np.arange(fixed, m)
-    r, Xc = _residuals(T, X, kf, lm, meas, has_r, K, b)
+    sig = np.ones(len(kf)) if sigma is None else np.asarray(sigma, float)
+    r, Xc = _residuals(T, X, kf, lm, meas, has_r, K, b, sig)
     w, cost, _ = _robust(r, huber_px)
     cost0, lam, steps = cost, 1e-3, 0
     for _ in range(iters):
@@ -66,6 +69,7 @@ def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0
         J[:, 1, 1] = fy / z; J[:, 1, 2] = -fy * Xc[:, 1] / z ** 2
         J[:, 2, 0] = fx / z; J[:, 2, 2] = -fx * (Xc[:, 0] - b) / z ** 2
         J[~has_r, 2] = 0
+        J /= sig[:, None, None]
         Jp = np.concatenate([-J @ skew(Xc), J], 2)                    # (k,3,6)
         Jl = J @ T[kf, :3, :3]                                        # (k,3,3)
         wr = w[:, None] * r
@@ -92,7 +96,7 @@ def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0
             dl = np.einsum('nij,nj->ni', Hinv, -gl - np.einsum('naij,ai->nj', Wd, dp))
             T2 = np.array([exp_left(d) @ Ti for d, Ti in zip(dp, T)])
             X2 = X + dl
-            r2, Xc2 = _residuals(T2, X2, kf, lm, meas, has_r, K, b)
+            r2, Xc2 = _residuals(T2, X2, kf, lm, meas, has_r, K, b, sig)
             ok_z = (Xc2[:, 2] > 1e-3).all()
             w2, cost2, _ = _robust(r2, huber_px) if ok_z else (None, np.inf, None)
             if cost2 < cost:
@@ -107,5 +111,5 @@ def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0
             break
         if np.abs(dp).max() < 1e-7 and np.abs(dl).max() < 1e-7:
             break
-    err = np.linalg.norm(r, axis=1)
+    err = np.linalg.norm(r * sig[:, None], axis=1)
     return T, X, err, dict(cost0=float(cost0), cost=float(cost), steps=steps, obs=len(kf), points=n, poses=m)

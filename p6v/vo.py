@@ -48,6 +48,11 @@ class Settings:
     ba_iters: int = 10
     huber_px: float = 1.0
     ba_drop_px: float = 3.0              # tracks whose newest sighting misfits by more are dropped
+    # fast motion (a drone turns far faster than the arm): blurred frames make poor new points
+    fast_px: float = 2.5                 # image speed (median track motion, px/frame) above which keyframes wait
+    kf_must: int = 80                    # ... unless the live tracks fall below this
+    speed_sigma: bool = True             # bundle adjustment trusts a sighting less by max(1, speed / fast_px)
+    predict: bool = True                 # constant-velocity prediction as KLT and PnP starting guess
 
 
 @dataclass
@@ -112,6 +117,9 @@ class StereoVO:
         self.low_disp = None
         self.n = 0
         self.ba_log = []
+        self.vel = np.eye(4)                     # last frame-to-frame motion (camera frame), for the prediction
+        self.speed = 0.0                         # median track motion of the last frame, px
+        self.held = 0                            # frames a keyframe was held back for fast motion
 
     # ------------------------------------------------------------ stereo points
     def corners(self, img, x_min=0, mask=None, per_cell=None):
@@ -224,7 +232,7 @@ class StereoVO:
         new_ids = np.arange(len(self.X), len(self.X) + len(pts))
         Xw = (self.T[:3, :3] @ P.T).T + self.T[:3, 3]
         self.X = np.vstack([self.X, Xw])
-        self.kfs.append(dict(T_wc=self.T.copy(), ids=np.r_[self.tr_id, new_ids],
+        self.kfs.append(dict(T_wc=self.T.copy(), ids=np.r_[self.tr_id, new_ids], speed=self.speed,
                              uv=np.vstack([self.tr_uv, pts]).astype(float),
                              ur=np.r_[self.tr_uv[:, 0] - d_old if len(d_old) else np.zeros(0), pts[:, 0] - d],
                              frame=self.n))
@@ -251,8 +259,10 @@ class StereoVO:
             return
         pts, lm = np.unique(ids, return_inverse=True)
         T_cw = np.array([geom.inv(k['T_wc']) for k in win])
+        sp = np.array([k.get('speed', 0.0) for k in win])[kf]
+        sigma = np.maximum(1.0, sp / s.fast_px) if s.speed_sigma else None
         T_cw, Xp, err, info = ba.bundle_adjust(T_cw, self.X[pts], kf, lm, uv, ur, self.K, self.b,
-                                                fixed=1, iters=s.ba_iters, huber_px=s.huber_px)
+                                                fixed=1, iters=s.ba_iters, huber_px=s.huber_px, sigma=sigma)
         self.X[pts] = Xp
         for k, T in zip(win, T_cw):
             k['T_wc'] = geom.inv(T)
@@ -266,12 +276,16 @@ class StereoVO:
                                 rms_px=float(np.sqrt(np.mean(err ** 2)))))
 
     # ------------------------------------------------------------ per frame
-    def track(self, prev, cur, pts):
+    def track(self, prev, cur, pts, guess=None):
         s = self.s
         kw = dict(winSize=(s.klt_win, s.klt_win), maxLevel=s.klt_levels,
                   criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, .01))
-        p1, st1, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, None, **kw)
-        p0, st0, _ = cv2.calcOpticalFlowPyrLK(cur, prev, p1, None, **kw)
+        if guess is None:
+            p1, st1, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, None, **kw)
+        else:
+            p1, st1, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, guess.astype(np.float32).copy(),
+                                                  flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **kw)
+        p0, st0, _ = cv2.calcOpticalFlowPyrLK(cur, prev, p1, pts.copy(), flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **kw)
         fb = np.linalg.norm(p0 - pts, axis=1)
         h, w = cur.shape
         ok = (st1.ravel() == 1) & (st0.ravel() == 1) & (fb < s.fb_px) & (p1[:, 0] >= 0) & (p1[:, 1] >= 0) & \
@@ -304,14 +318,26 @@ class StereoVO:
             self.prev = L
             return Frame(self.T.copy(), n, n, True, n >= s.min_inliers, '' if n >= s.min_inliers else 'few points')
         ok_pose, note, n_in = True, '', 0
+        T_pred = self.T @ self.vel if s.predict else self.T
+        T_cw_pred = geom.inv(T_pred)
         if len(self.tr_uv):
-            p1, ok = self.track(self.prev, L, self.tr_uv)
+            guess = None
+            if s.predict:
+                Xc = (T_cw_pred[:3, :3] @ self.X[self.tr_id].T).T + T_cw_pred[:3, 3]
+                front = Xc[:, 2] > .05
+                guess = self.tr_uv.copy()
+                guess[front] = ((self.K @ Xc[front].T).T[:, :2] / Xc[front, 2:3]).astype(np.float32)
+            p1, ok = self.track(self.prev, L, self.tr_uv, guess)
+            self.speed = float(np.median(np.linalg.norm(p1[ok] - self.tr_uv[ok], axis=1))) if ok.any() else 0.0
             self.tr_id, self.tr_uv = self.tr_id[ok], p1[ok]
-        T_cw, fit = self.pose(self.X[self.tr_id], self.tr_uv.astype(np.float64), geom.inv(self.T))
+        T_cw, fit = self.pose(self.X[self.tr_id], self.tr_uv.astype(np.float64), T_cw_pred)
         if T_cw is None:
             ok_pose, note = False, f'pose lost ({len(self.tr_id)} tracks): kept the last pose'
+            self.vel = np.eye(4)
         else:
-            self.T = geom.inv(T_cw)
+            T_new = geom.inv(T_cw)
+            self.vel = geom.inv(self.T) @ T_new
+            self.T = T_new
             n_in = int(fit.sum())
             self.tr_id, self.tr_uv = self.tr_id[fit], self.tr_uv[fit]
         self.prev = L
@@ -321,6 +347,9 @@ class StereoVO:
         moved = np.median(np.linalg.norm(self.tr_uv - self.kf_uv[j], axis=1)) if live else np.inf
         weak = live < max(s.kf_min, s.kf_keep * n0)
         new = not ok_pose or (weak and moved > s.kf_move_px) or n_in < s.min_inliers + 10
+        if new and ok_pose and self.speed > s.fast_px and live >= s.kf_must and n_in >= s.kf_must:
+            new = False                          # wait for the motion to ease: blurred frames make poor points
+            self.held += 1
         if new:
             self.keyframe(L, R)
         return Frame(self.T.copy(), n_in, live, new, ok_pose, note)

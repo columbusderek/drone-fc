@@ -84,6 +84,21 @@ class VO(unittest.TestCase):
         self.assertLess(err[-1] / path, .01)
         self.assertLess(rot.max(), .5)
 
+    def sweep(self, n):
+        return [look_down(.3 * np.sin(2 * np.pi * k / n), .1 * np.sin(np.pi * k / n), .3,
+                          yaw=.3 * np.sin(2 * np.pi * k / n), tilt=.1 * np.sin(2 * np.pi * k / n)) for k in range(n + 1)]
+
+    def test_fast_sweep(self):
+        """The sweep 3x faster (up to ~35 px/frame of image motion): the velocity prediction keeps the tracks."""
+        poses = self.sweep(55)
+        err, rot, path, vo = self.run_path(poses)
+        err0, rot0, _, _ = self.run_path(poses, predict=False)
+        print(f'fast sweep: path {path * 1000:.0f} mm, {len(vo.kfs)} keyframes, held {vo.held}; end error '
+              f'{err[-1] * 1000:.2f} mm ({100 * err[-1] / path:.2f} %), rot max {rot.max():.3f} deg; '
+              f'without prediction {err0[-1] * 1000:.2f} mm, rot max {rot0.max():.3f} deg')
+        self.assertLess(err[-1] / path, .01)
+        self.assertLess(rot.max(), .5)
+
     def test_long_sweep_with_keyframes(self):
         """Sweeps across the bench and back (points leave the view, so keyframes and adjustments happen)."""
         n = 160
