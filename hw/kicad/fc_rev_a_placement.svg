@@ -16,9 +16,6 @@
 <rect x="228.0" y="60.0" width="96.0" height="51.2" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
 <text x="276.0" y="85.6" text-anchor="middle" fill="#2C2C2A">J_JET</text>
 <text x="276.0" y="98.6" text-anchor="middle" fill="#5F5E5A" font-size="10">GH-6</text>
-<rect x="40.0" y="208.0" width="52.8" height="94.4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
-<text x="66.4" y="255.2" text-anchor="middle" fill="#2C2C2A">J_ESC</text>
-<text x="66.4" y="268.2" text-anchor="middle" fill="#5F5E5A" font-size="10">SH-8</text>
 <rect x="39.2" y="308.0" width="75.2" height="84.8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
 <text x="76.8" y="354.4" text-anchor="middle" fill="#2C2C2A">USB-C</text>
 <rect x="308.8" y="295.2" width="51.2" height="96.0" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
@@ -73,6 +70,9 @@
 <circle cx="732.0" cy="422.0" r="16.0" fill="white" stroke="#444441"/>
 <circle cx="732.0" cy="178.0" r="28.0" fill="none" stroke="#888780" stroke-dasharray="3 3"/>
 <circle cx="732.0" cy="178.0" r="16.0" fill="white" stroke="#444441"/>
+<rect x="450.0" y="208.0" width="52.8" height="94.4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="476.4" y="255.2" text-anchor="middle" fill="#2C2C2A">J_ESC</text>
+<text x="476.4" y="268.2" text-anchor="middle" fill="#5F5E5A" font-size="10">SH-8</text>
 <rect x="642.0" y="231.2" width="128.0" height="137.6" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
 <text x="706.0" y="300.0" text-anchor="middle" fill="#2C2C2A">microSD</text>
 <text x="706.0" y="313.0" text-anchor="middle" fill="#5F5E5A" font-size="10">card out right</text>

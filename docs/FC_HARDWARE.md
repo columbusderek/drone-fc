@@ -419,8 +419,8 @@ Notes:
   - L2: **solid GND, no splits, no traces.**
   - L3: 5V_MAIN and 3V3 pours, a few slow signals.
   - L4: signals, power parts on the bottom.
-- Two-sided assembly: top = MCU, IMU and its LDO, baro, crystal, LEDs, buttons, all connectors; bottom =
-  power section (TVS, ideal diode, buck, inductor), microSD, ESD diodes. This keeps the buck on the other
+- Two-sided assembly: top = MCU, IMU and its LDO, baro, crystal, LEDs, buttons, all connectors except
+  J_ESC; bottom = J_ESC, power section (TVS, ideal diode, buck, inductor), microSD, ESD diodes. This keeps the buck on the other
   side of the ground plane from the IMU.
 
 ### 5.2 Rules
@@ -430,7 +430,16 @@ Notes:
    GND ring. Its LDO directly next to it with 1 µF + 100 nF at the pins.
 2. **Buck** (inductor and switch node) on the bottom, in the rear-right corner under the J_PWR pads, at least 10 mm
    from the IMU. Small switch-node copper; input cap loop as tight as the footprint allows.
-3. **ESC connector and VBAT divider** on the left edge (facing the V50A's connector, see 5.3), at least 10 mm from the IMU. The VBAT net runs
+3. **ESC connector and VBAT divider** on the left edge, **J_ESC on the bottom side**, at least 10 mm from the IMU.
+   The V50A's SH-8 socket is on its underside, contacts offset away from its board (down). The supplied
+   harness, folded into a U for board-to-board, presents both plugs the same way (same insertion
+   direction, contacts on the same side, pin 1 on the same side), so the FC's socket must be mounted the same way
+   up: on the FC's underside, facing out of the left edge, pin 1 (GND) at the rear end like the
+   V50A's (nearer corner ④). On the FC's top side the plug would arrive upside down (Derek, 2026-12-16).
+   J_ESC is about 3 mm tall and hangs into the gap between the boards: **the FC underside to the
+   tallest V50A part under it needs at least 3.5 mm** (gap to be measured). Check with the real harness
+   before layout: plugged into the V50A and folded up around its edge, the free plug's contacts should
+   face down. The VBAT net runs
    only from J_ESC's BAT+ pin to the 100k resistor, which sits right at the connector, so 6S never travels
    across the board.
 4. **DShot lines** from TIM1 pins straight to J_ESC, 47 Ω at the MCU, over unbroken GND.
@@ -465,7 +474,7 @@ Notes:
 |---|---|---|
 | Front | J_SYNC, J_JET | Vision block is in front of the stack on its dampers |
 | Rear | J_RC (left), J_VJET, J_PWR pads (right) | Receiver on the left rear arm; UBEC and Jetson-regulator sense come from the battery side at the rear |
-| Left, between the grommets | J_ESC (front), USB-C (rear) | V50A connector is on its left edge (see below); USB reachable from the side of the frame |
+| Left, between the grommets | J_ESC (front, **bottom side**, see 5.2 rule 3), USB-C (rear) | V50A connector is on its left edge (see below); USB reachable from the side of the frame |
 | Right, between the grommets | J_RID (front), J_GPS (rear); microSD on the bottom | GPS mast and Remote ID on the right rear; SD card reachable from the side |
 | Bottom side | buzzer pads | Buzzer taped under the stack |
 

@@ -20,7 +20,7 @@ P = [
     # top side: connectors (mating face at the edge)
     ('J_SYNC', 'top', -7.5, 26.8, 17.0, 6.4, 'conn', 'GH-10'),
     ('J_JET', 'top', 9.5, 26.8, 12.0, 6.4, 'conn', 'GH-6'),
-    ('J_ESC', 'top', -16.7, 5.6, 6.6, 11.8, 'conn', 'SH-8'),
+    ('J_ESC', 'bot', -16.7, 5.6, 6.6, 11.8, 'conn', 'SH-8'),   # underside, same way up as the V50A's socket (folded harness)
     ('USB-C', 'top', -15.4, -6.3, 9.4, 10.6, 'conn', ''),
     ('J_GPS', 'top', 16.8, -5.4, 6.4, 12.0, 'conn', 'GH-6'),
     ('J_RID', 'top', 16.8, 6.6, 6.4, 9.5, 'conn', 'GH-4'),
