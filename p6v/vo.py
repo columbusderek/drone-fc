@@ -24,8 +24,8 @@ from . import geom
 
 @dataclass
 class Settings:
-    max_corners: int = 600
-    quality: float = .01                 # Shi-Tomasi quality level (share of the strongest corner in each cell)
+    max_corners: int = 1200              # (2026-12-16 recording: 600 at quality .01 gave 1.5 % loop drift, this 0.55 %)
+    quality: float = .001                # Shi-Tomasi quality level (share of the strongest corner in each cell)
     min_distance_px: int = 10
     grid: tuple = (8, 5)                 # corners are picked per cell, so they cover the image
     patch: int = 11                      # stereo matching window (px, odd)
