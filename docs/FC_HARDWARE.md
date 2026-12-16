@@ -402,8 +402,9 @@ Notes:
 
 ### 5.1 Outline
 
-- 36 x 36 mm, M3 holes on a 30.5 mm square, 3.2 mm drilled, for M3 soft grommets (4 mm grommet
-  hole size: check the grommets on hand; the grommet needs a 7 mm copper-free ring).
+- 36 x 36 mm, holes on a 30.5 mm square, **4.0 mm drilled for standard M3 soft grommets**
+  (decided 2026-12-15: none on hand, so the board takes the common size; the V50A's box may include
+  a set). 7 mm copper-free ring around each hole for the grommet flange.
 - Corner chamfers 3 mm. Arrow on the silkscreen pointing forward.
 - 4 layers, 1.6 mm, 1 oz outer / 0.5 oz inner, JLCPCB standard stack-up (JLC04161H-7628):
   - L1: parts, signals.
@@ -531,7 +532,9 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 6. **J_PWR:** JST-GH 4 (pluggable) or solder pads (more robust)? Solder pads are more usual on 30 mm FCs.
 7. **USB back-feed:** accept the P-FET back-feed when only USB is connected (3.1), or spend an
    LM66100 ideal diode on it?
-8. **Grommets:** M3 grommets on hand and their hole size (sets the hole and keep-out).
+8. ~~**Grommets:**~~ **Decided 2026-12-15:** none on hand; board holes 4.0 mm for standard M3 soft
+   grommets (check the V50A's box, else buy a pack). Derek's isolation pads suit the GPS / Remote ID
+   modules or the vision block, not the bolted stack.
 9. **Sync board:** the Pico (RP2040) sync board at 3.3 V logic — is the 10-pin J_SYNC set right, or does
    the B0266 HAT sync come in on a separate wire?
 10. **Two-sided assembly** at JLCPCB costs more than one-sided. OK, or try to fit everything on top?
