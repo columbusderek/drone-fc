@@ -326,8 +326,8 @@ Stock checked on 2026-12-06 from LCSC's product API and the JLCPCB parts databas
 
 | Function | Part | LCSC # | LCSC stock | JLC stock | Notes |
 |---|---|---|---|---|---|
-| MCU | STM32H743VIT6, LQFP100 | C114409 | **0** | **0 (not listed)** | **OUT OF STOCK** — see 4.2 |
-| MCU alt. | STM32H743VGT6, LQFP100 (1 MB flash) | C730183 | 1,562 | 1,881 | Same die and pinout, half the flash. **Recommended** |
+| MCU | **STM32H743VGT6**, LQFP100 (1 MB flash) | C730183 | 1,562 | 1,881 | **Decided 2026-12-15**; same die and pinout as the VIT6, half the flash |
+| MCU alt. | STM32H743VIT6, LQFP100 (2 MB) | C114409 | **0** | **0 (not listed)** | Drop-in for a later run when stock returns (as is STM32H753VIT6) |
 | IMU | Bosch BMI088, LGA-16 3x4.5 | C194919 | 12,763 | 14,508 | ~$12.66 each; the most expensive part after the MCU |
 | Baro | Bosch BMP581, LGA-10 2x2 | C5362283 | 23,272 | 23,992 | |
 | 3V3 buck | TI TLV62569DBVR, SOT-23-5, 2 A | C141836 | 297,090 | 368,339 | |
@@ -358,7 +358,8 @@ The STM32H743VIT6 has no stock at LCSC or JLCPCB today. Options, best first:
 3. STM32H750VBT6 (C404010, 6,258 in stock): same pinout but only 128 KB flash. Code would have to run
    from external QSPI flash, which brings back the cache-miss jitter the design tab avoids. Not recommended.
 
-Recommendation: draw the LQFP100 footprint, order VGT6, and keep VIT6 as a drop-in when stock returns.
+**Decided 2026-12-15 (Derek): STM32H743VGT6.** Draw the LQFP100 footprint, order VGT6; VIT6 or H753VIT6
+stay drop-ins for a later run.
 
 ### 4.3 Connectors
 
@@ -507,10 +508,13 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 
 ## 7. Open questions for Derek
 
-1. **ESC 8-pin order on your V50A** (section 4.3): please read the silkscreen next to the ESC's
-   connector or meter the supplied 8P/8P harness, ESC unpowered. Also: is it the V50A or V50A SE,
+1. **ESC 8-pin order on your V50A** (section 4.3): signal order known from T-Motor's drawing
+   (GND, BAT+, M1–M4, CURR, TELE; it has both CURR and TLM). Still needed, ESC unpowered: which end
+   of its socket is GND, and is the supplied 8P/8P harness straight or reversed. Also: is it the V50A or V50A SE,
    and does it have a current-sensor output (CURR) and a telemetry pad (TLM)? Current scale (mV/A)?
-2. **MCU:** OK to order the **STM32H743VGT6** (1 MB) instead of the out-of-stock VIT6?
+2. ~~**MCU:** OK to order the **STM32H743VGT6** (1 MB) instead of the out-of-stock VIT6?~~
+   **Decided 2026-12-15: STM32H743VGT6** (Derek). Stock is confirmed when the BOM is loaded for the order;
+   if it has gone, the fallback is the H723/H725 with a new pin map.
 3. **Where is the V50A's connector** (which edge)? That fixes the FC's rear edge orientation.
 4. **Remote ID module:** which one (and is it powered from 5 V)? Its connector assumes 5 V + UART.
 5. **UBEC:** which one on hand, its current rating (≥ 1.5 A needed, 3 A preferred) and set voltage.
