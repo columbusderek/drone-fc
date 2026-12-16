@@ -437,9 +437,9 @@ Notes:
    up: on the FC's underside, facing out of the left edge, pin 1 (GND) at the rear end like the
    V50A's (nearer corner ④). On the FC's top side the plug would arrive upside down (Derek, 2026-12-16).
    J_ESC is about 3 mm tall and hangs into the gap between the boards: **the FC underside to the
-   tallest V50A part under it needs at least 3.5 mm** (gap to be measured). Check with the real harness
-   before layout: plugged into the V50A and folded up around its edge, the free plug's contacts should
-   face down. The VBAT net runs
+   tallest V50A part under it needs at least 3.5 mm**; if the grommets leave less, taller spacers go in
+   when the boards arrive (Derek, 2026-12-16: no design change). Harness checked by Derek 2026-12-16:
+   folded into a U, both plugs face the same way. The VBAT net runs
    only from J_ESC's BAT+ pin to the 100k resistor, which sits right at the connector, so 6S never travels
    across the board.
 4. **DShot lines** from TIM1 pins straight to J_ESC, 47 Ω at the MCU, over unbroken GND.
