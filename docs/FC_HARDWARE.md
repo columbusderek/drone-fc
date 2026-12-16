@@ -385,9 +385,10 @@ Notes:
 - **ESC connector order.** T-Motor's V50A drawing (bottom view, sent by Derek 2026-12-15) labels the
   8-pin connector in this order along its length: **−(GND), +(BAT+), 1, 2, 3, 4, CURR, TELE**.
   This is not the order earlier assumed (VBAT, GND, CURR, TLM, M1–M4), so J_ESC follows the V50A.
-  Still to confirm with a meter, ESC unpowered: which end of the ESC's socket is the GND pin
-  (the drawing shows the sequence, not JST pin 1), and whether the supplied 8P/8P harness is
-  straight (pin n to pin n) or reversed. J_ESC is then laid out so each signal lands on its
+  The board's own silkscreen beside the socket (close-up of the same drawing) puts CURR and TELE at
+  the end nearer corner ②, so **GND is at the end nearer corner ④**. Still to confirm with a meter,
+  ESC unpowered: whether the supplied 8P/8P harness is straight or reversed (battery − pad to the two
+  end pins of the harness's free plug). J_ESC is then laid out so each signal lands on its
   own name through that harness. BAT+ on this connector is the full pack voltage: it only feeds
   the VBAT divider, which sits right at J_ESC.
 - Motor numbers on the ESC connector (M1–M4) are ESC channels, not arm positions. The firmware's
@@ -516,8 +517,8 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 ## 7. Open questions for Derek
 
 1. **ESC 8-pin order on your V50A** (section 4.3): signal order known from T-Motor's drawing
-   (GND, BAT+, M1–M4, CURR, TELE; it has both CURR and TLM). Still needed, ESC unpowered: which end
-   of its socket is GND, and is the supplied 8P/8P harness straight or reversed. Also: is it the V50A or V50A SE,
+   (GND, BAT+, M1–M4, CURR, TELE; it has both CURR and TLM); GND at the socket end nearer corner ④
+   (silkscreen). Still needed, ESC unpowered: is the supplied 8P/8P harness straight or reversed. Also: is it the V50A or V50A SE,
    and does it have a current-sensor output (CURR) and a telemetry pad (TLM)? Current scale (mV/A)?
 2. ~~**MCU:** OK to order the **STM32H743VGT6** (1 MB) instead of the out-of-stock VIT6?~~
    **Decided 2026-12-15: STM32H743VGT6** (Derek). Stock is confirmed when the BOM is loaded for the order;
