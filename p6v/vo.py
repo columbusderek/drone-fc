@@ -27,18 +27,20 @@ class Settings:
     max_corners: int = 600
     min_distance_px: int = 10
     grid: tuple = (8, 5)                 # corners are picked per cell, so they cover the image
-    patch: int = 9                       # stereo matching window (px, odd)
+    patch: int = 11                      # stereo matching window (px, odd)
     min_disp_px: float = 4.0             # ~17 m at f 467 px, b 0.15 m
-    max_disp_px: float = 320.0           # ~0.22 m
-    min_ncc: float = .85
-    unique_ratio: float = .9             # second-best peak (outside +-2 px) must be below ratio * best
+    max_disp_px: float = 420.0           # ~0.17 m: at bench range the eyes see the surface ~30 deg apart
+    min_ncc: float = .7                  # (2026-12-16 recording: .85 kept 7 % of corners at 0.25 m)
+    unique_ratio: float = .95            # second-best peak (outside +-2 px) must be below ratio * best
+    overlap_margin: float = .85          # corners only where the right eye can see: x > margin * low disparity
     klt_win: int = 21
     klt_levels: int = 4
     fb_px: float = 1.0                   # forward-backward KLT error allowed
     ransac_px: float = 1.5
     min_inliers: int = 40
-    new_kf_tracks: int = 150             # make a keyframe below this many live tracks
-    new_kf_inliers: int = 100
+    kf_keep: float = .6                  # new keyframe when live tracks or inliers fall below this share of the
+    kf_min: int = 60                     # keyframe's own points, or below kf_min; and only once the image has moved
+    kf_move_px: float = 8.0              # median track displacement since the keyframe
     max_depth_m: float = 3.0
 
 
@@ -98,10 +100,14 @@ class StereoVO:
         self.n = 0
 
     # ------------------------------------------------------------ stereo points
-    def corners(self, img):
+    def corners(self, img, x_min=0):
+        """Shi-Tomasi corners spread over a grid, right of x_min (the part of the left image the right eye shares)."""
         s = self.s
         gx, gy = s.grid
         h, w = img.shape
+        x_min = int(min(max(0, x_min), w * .6))
+        img = img[:, x_min:]
+        w = img.shape[1]
         per = max(4, s.max_corners // (gx * gy))
         out = []
         for j in range(gy):
@@ -109,7 +115,7 @@ class StereoVO:
                 x0, x1, y0, y1 = w * i // gx, w * (i + 1) // gx, h * j // gy, h * (j + 1) // gy
                 c = cv2.goodFeaturesToTrack(img[y0:y1, x0:x1], per, .01, s.min_distance_px, blockSize=5)
                 if c is not None:
-                    out.append(c.reshape(-1, 2) + [x0, y0])
+                    out.append(c.reshape(-1, 2) + [x0 + x_min, y0])
         return np.vstack(out).astype(np.float32) if out else np.zeros((0, 2), np.float32)
 
     def match_right(self, L, R, pts):
@@ -153,16 +159,19 @@ class StereoVO:
         return d
 
     def keyframe(self, L, R):
-        pts = self.corners(L)
+        x_min = self.s.overlap_margin * self.low_disp if getattr(self, 'low_disp', None) else 0
+        pts = self.corners(L, x_min)
         d = self.match_right(L, R, pts) if len(pts) else np.zeros(0)
         ok = np.isfinite(d) & (d > 0)
         pts, d = pts[ok], d[ok]
+        self.low_disp = float(np.percentile(d, 10)) if len(d) >= 20 else None
         f, cx, cy = self.K[0, 0], self.K[0, 2], self.K[1, 2]
         z = f * self.b / d
         keep = z < self.s.max_depth_m
         pts, z = pts[keep], z[keep]
         P = np.column_stack([(pts[:, 0] - cx) * z / f, (pts[:, 1] - cy) * z / self.K[1, 1], z])
-        self.kf = dict(T_world=self.T.copy(), pts3=P, uv=pts.copy(), alive=np.ones(len(pts), bool), frame=self.n)
+        self.kf = dict(T_world=self.T.copy(), pts3=P, uv=pts.copy(), uv0=pts.copy(), alive=np.ones(len(pts), bool),
+                       frame=self.n)
         self.T_kf_cur = np.eye(4)
         return len(pts)
 
@@ -215,7 +224,10 @@ class StereoVO:
             self.T_kf_cur = geom.inv(T_cur_kf)
             self.T = kf['T_world'] @ self.T_kf_cur
         self.prev = L
-        new = len(live) < self.s.new_kf_tracks or n_in < self.s.new_kf_inliers or not ok_pose
+        n0 = len(kf['pts3'])
+        moved = np.median(np.linalg.norm(kf['uv'][live] - kf['uv0'][live], axis=1)) if len(live) else np.inf
+        weak = len(live) < max(self.s.kf_min, self.s.kf_keep * n0) or n_in < max(self.s.kf_min, self.s.kf_keep * n0)
+        new = not ok_pose or (weak and moved > self.s.kf_move_px) or n_in < self.s.min_inliers + 10
         if new:
             self.keyframe(L, R)
         return Frame(self.T.copy(), n_in, len(live), new, ok_pose, note)
