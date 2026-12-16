@@ -18,7 +18,8 @@ S = CubeSpec()
 
 
 def real_rig(zero_dist=False):
-    cal = json.loads((ROOT / 'configs' / 'stereo_calibration.json').read_text())
+    # a fixed calibration (the 2026-12-05 one), so rendered results do not move when the live file is refreshed
+    cal = json.loads((ROOT / 'configs' / 'stereo_calibration_2026-12-05.json').read_text())
     rig = StereoRig.from_calibration(cal)
     if zero_dist:
         rig.d_l, rig.d_r = np.zeros(5), np.zeros(5)
