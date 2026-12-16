@@ -10,8 +10,9 @@ Sources: [FC_FIRMWARE.md](FC_FIRMWARE.md), [AGENTS.md](../AGENTS.md), and the "D
 of the PAROL6 → Drone Vision doc. Parts and stock were looked up on 2026-12-06.
 
 Safety: nothing in this document powers an ESC or motors. The ESC connector's signal order is
-known from T-Motor's V50A drawing; which end is pin 1, and how the harness crosses, are
-**unconfirmed** (section 4.3). Before the board is ever connected to the V50A, Derek checks it
+from T-Motor's V50A drawing and silkscreen, and the supplied harness is straight through
+(section 4.3). Before the board is first connected to the V50A, both unpowered, beep J_ESC's GND pin
+to the V50A's battery − pad through the harness. Before the board is ever connected to the V50A, Derek checks it
 against the real ESC with a meter, ESC unpowered. AGENTS.md rules apply to every later bring-up step.
 
 Files:
@@ -365,7 +366,7 @@ stay drop-ins for a later run.
 
 | Ref | Connector | LCSC # | LCSC / JLC stock | Pins (1 → n) |
 |---|---|---|---|---|
-| J_ESC | JST SM08B-SRSS-TB, SH 1.0 mm 8-pin | C160407 | 143,805 / 146,231 | V50A order (T-Motor drawing, 2026-12-15): GND, BAT+, M1, M2, M3, M4, CURR, TLM; pin-1 end and harness to confirm |
+| J_ESC | JST SM08B-SRSS-TB, SH 1.0 mm 8-pin | C160407 | 143,805 / 146,231 | **Decided 2026-12-15:** GND, VBAT (BAT+), M1, M2, M3, M4, CURR, TLM, as the V50A (straight-through harness) |
 | J_GPS | JST-GH 8 (SH-SM08B-GHS-TB clone) | C42376901 | 72,595 / 45,246 | 5V, GND, GPS_TX(FC→GPS), GPS_RX, SCL, SDA, PPS, 3V3 (spare) |
 | J_RC | JST SM04B-GHS-TB, GH 4 | C189895 | 44,885 / 47,523 | 5V, GND, IBUS (RX), SENS (TX) |
 | J_RID | JST SM04B-GHS-TB, GH 4 | C189895 | as above | 5V, GND, TX, RX |
