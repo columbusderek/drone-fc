@@ -501,7 +501,31 @@ See [fc_drone_layout.svg](fc_drone_layout.svg) (top view, front up).
 - Right side (power side): battery lead, ESC power, UBEC, Jetson regulator (D36V50F12) near the XT60.
 - Left side (signal side): receiver, FC ↔ Jetson, sync leads.
 
-### 6.1 Harness
+### 6.1 Stack mounting
+
+Both boards on the same four M3 bolts on the 30.5 mm square, soft grommets at each board (the type supplied
+with the V50A: 3 mm bore, 4 mm waist), from the frame up:
+
+1. Frame plate: four M3 bolts on a 30.5 mm square, centred (bolts from below, or pressed-in standoffs).
+2. V50A on its four grommets; the board sits in the grommet groove and touches only rubber.
+3. Nylon spacer or nut on each bolt: sets the FC-to-V50A gap, **at least 3.5 mm under J_ESC** (5.2 rule 3);
+   taller spacers if needed when the boards arrive.
+4. FC on four grommets of the same type.
+5. Nylon lock nuts, snug only: squashed grommets stiffen and pass vibration to the IMU.
+
+Bolt length is about M3 x 20–25 mm (plate + V50A stack + spacer + FC stack + nut). The bolts touch only
+rubber and the holes are on net CHASSIS with the 0 Ω to GND not fitted, so the carbon frame is not
+part of any ground path.
+
+Frame requirements from the stack:
+
+- Clear space around the 40 x 60 mm FC; it overhangs the hole square about 12 mm front and back.
+  Top plate or cover clear of the connectors on all four edges.
+- About 10 mm free outside the FC's left edge for the folded J_ESC harness.
+- USB-C (left edge) and the microSD slot (right edge, bottom side) reachable with the stack built.
+- FC forward arrow along the frame's front, so the IMU axes need no rotation in firmware.
+
+### 6.2 Harness
 
 Power runs (right side of the frame):
 
