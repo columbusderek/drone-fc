@@ -380,8 +380,8 @@ stay drop-ins for a later run.
 
 Notes:
 
-- The GH-8 and GH-2 picks are clones because the genuine JST parts are not stocked; they mate with
-  genuine GH housings. Genuine SM08B-GHS-TB can be consigned if wanted.
+- The GH-2 pick is a clone because the genuine JST part is not stocked; it mates with genuine GH
+  housings. (J_GPS is now a genuine GH-6, so the GH-8 clone is no longer used.)
 - **ESC connector order.** T-Motor's V50A drawing (bottom view, sent by Derek 2026-12-15) labels the
   8-pin connector in this order along its length: **−(GND), +(BAT+), 1, 2, 3, 4, CURR, TELE**.
   This is not the order earlier assumed (VBAT, GND, CURR, TLM, M1–M4), so J_ESC follows the V50A.
