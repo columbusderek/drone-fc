@@ -12,14 +12,19 @@ A mark is taken on the Jetson's own clock (frame numbers in the recording), so t
 syncing: the PC sends the arm's pose (pulses, phi) in meta, and the mark ties it to the frames recorded at that
 moment. `ok` is false if the image was still moving (the arm not settled), so the session retries once.
 
-Output folder (default ~/parol6/data/vo_<date>_<time>/):
-    frames.bin       every frame pair, raw 8-bit: left then right, each H x W (after --scale), appended in order
-    frames.csv       seq, t_wall (s, time.time), t_driver (s, camera driver clock), dropped_before (pairs the
+Frames are written only while recording is on: {"cmd": "record", "on": true, "meta": {"run": ..}} starts it
+(the arm session sends it when a route starts) and {"cmd": "record", "on": false} ends it (route done, stopped or
+refused). Each recording goes in the run's subfolder; a recorder made with always=True writes from the start
+into the output folder itself (standalone use). Marks work whether or not frames are being written.
+
+Output folder (default ~/parol6/data/vo_<date>_<time>/), frames in <out>/<run>/ (or <out> with always=True):
+    frames.bin       every frame pair while recording, raw 8-bit: left then right, each H x W (after --scale)
+    frames.csv       seq (the recorder's frame counter, as in marks), t_wall (s, time.time), t_driver (s, camera driver clock), dropped_before (pairs the
                      writer could not keep up with, normally 0)
     marks.jsonl      one line per mark: index, frame seq (the recording's frame at the still moment), the
                      frames used, motion, meta from the PC (pulses, phi, route, run, t)
     mark_NN_left.png / mark_NN_right.png   full-size pair at each mark (run subfolder if meta['run'] is set)
-    record.json      settings: camera, rotate, scale, frame size, calibration file, start time
+    record.json      settings: camera, rotate, scale, frame size, calibration file, start/stop time, run
 """
 import csv
 import json
@@ -47,7 +52,7 @@ def motion(a, b):
 class Recorder:
     """Grab thread + writer thread + request handler. `source` has read() -> (left, right, t) and close()."""
 
-    def __init__(self, source, out_dir, scale=0.5, printer=print, settings=None):
+    def __init__(self, source, out_dir, scale=0.5, printer=print, settings=None, always=False):
         if not 0.1 <= scale <= 1.0:
             raise ValueError('scale must be in 0.1..1')
         self.source, self.out, self.scale, self.print = source, Path(out_dir), scale, printer
@@ -57,18 +62,18 @@ class Recorder:
         self.dropped, self.written, self.shape = 0, 0, None
         self.running = True
         self.lock = threading.Lock()                # one mark at a time
+        self.rec_lock = threading.Lock()            # record on/off
         self.q = queue.Queue(maxsize=WRITE_QUEUE)
-        self.settings = dict(settings or {}, scale=scale, started=time.strftime('%Y-%m-%d %H:%M:%S'))
-        self.bin = open(self.out / 'frames.bin', 'ab')
-        self.csv_f = open(self.out / 'frames.csv', 'a', newline='')
-        self.csv = csv.writer(self.csv_f)
-        if self.csv_f.tell() == 0:
-            self.csv.writerow(['seq', 't_wall', 't_driver', 'dropped_before'])
+        self.settings = dict(settings or {}, scale=scale)
+        self.rec_dir = None                         # folder being written, None = not recording
+        self.bin = self.csv_f = self.csv = None     # writer thread's files
         self.marks = open(self.out / 'marks.jsonl', 'a')
         self.writer = threading.Thread(target=self._write, name='write', daemon=True)
         self.grabber = threading.Thread(target=self._grab, name='grab', daemon=True)
         self.writer.start()
         self.grabber.start()
+        if always:
+            self.record(True)
 
     # ------------------------------------------------------------ threads
     def _grab(self):
@@ -102,8 +107,11 @@ class Recorder:
                 seq = self.seq
                 self.frame, self.small, self.error = (left, right, t), (sl, sr), None
                 self.cond.notify_all()
+            if self.rec_dir is None:
+                pending_drop = 0
+                continue
             try:
-                self.q.put_nowait((seq, t, t_drv, pending_drop, sl, sr))
+                self.q.put_nowait(('frame', seq, t, t_drv, pending_drop, sl, sr))
                 pending_drop = 0
             except queue.Full:
                 pending_drop += 1
@@ -113,12 +121,29 @@ class Recorder:
         while True:
             item = self.q.get()
             if item is None:
+                self._close_files()
                 return
-            seq, t, t_drv, drop, sl, sr = item
+            if item[0] == 'open':
+                self._close_files()
+                d = self.write_dir = item[1]
+                self.bin = open(d / 'frames.bin', 'ab')
+                self.csv_f = open(d / 'frames.csv', 'a', newline='')
+                self.csv = csv.writer(self.csv_f)
+                if self.csv_f.tell() == 0:
+                    self.csv.writerow(['seq', 't_wall', 't_driver', 'dropped_before'])
+                self.shape = None
+                continue
+            if item[0] == 'close':
+                self._close_files()
+                item[1].set()
+                continue
+            _, seq, t, t_drv, drop, sl, sr = item
+            if self.bin is None:
+                continue
             if self.shape is None:
                 self.shape = sl.shape
                 self.settings.update(height=int(sl.shape[0]), width=int(sl.shape[1]))
-                (self.out / 'record.json').write_text(json.dumps(self.settings, indent=1))
+                self.write_dir.joinpath('record.json').write_text(json.dumps(self.settings, indent=1))
             self.bin.write(np.ascontiguousarray(sl).tobytes())
             self.bin.write(np.ascontiguousarray(sr).tobytes())
             self.csv.writerow([seq, f'{t:.6f}', f'{t_drv:.6f}', drop])
@@ -126,6 +151,47 @@ class Recorder:
             if self.written % 50 == 0:
                 self.bin.flush()
                 self.csv_f.flush()
+
+    def _close_files(self):
+        for f in (self.bin, self.csv_f):
+            if f is not None:
+                f.close()
+        self.bin = self.csv_f = self.csv = None
+
+    def record(self, on, meta=None):
+        """Start (on) or stop writing frames. Start: into run_dir(out, meta), i.e. <out>/<run>/ for a run name, else
+        <out>. Stop waits until the queued frames are on disk. Returns a dict for the reply."""
+        with self.rec_lock:
+            if on:
+                d = run_dir(self.out, meta)
+                if self.rec_dir is not None and d != self.rec_dir:
+                    self._stop_locked()
+                if self.rec_dir == d:
+                    return dict(ok=True, recording=True, folder=str(d), text=f'already recording to {d}')
+                d.mkdir(parents=True, exist_ok=True)
+                self.settings.update(started=time.strftime('%Y-%m-%d %H:%M:%S'), stopped=None,
+                                     run=(meta or {}).get('run'), first_seq=self.seq + 1)
+                self.q.put(('open', d))
+                self.rec_dir, self.rec_written0 = d, self.written
+                self.print(f'recording to {d}')
+                return dict(ok=True, recording=True, folder=str(d), text=f'recording to {d}')
+            if self.rec_dir is None:
+                return dict(ok=True, recording=False, text='not recording')
+            return self._stop_locked()
+
+    def _stop_locked(self):
+        d = self.rec_dir
+        self.rec_dir = None
+        done = threading.Event()
+        self.q.put(('close', done))
+        done.wait(timeout=60)
+        n = self.written - self.rec_written0
+        self.settings.update(stopped=time.strftime('%Y-%m-%d %H:%M:%S'), last_seq=self.seq)
+        if self.shape is not None or (d / 'record.json').exists():
+            (d / 'record.json').write_text(json.dumps(self.settings, indent=1))
+        text = f'stopped recording: {n} pairs in {d} ({self.dropped} dropped this session)'
+        self.print(text)
+        return dict(ok=True, recording=False, folder=str(d), pairs=n, dropped=self.dropped, text=text)
 
     def next_frame(self, after, timeout=5.0):
         with self.cond:
@@ -141,21 +207,25 @@ class Recorder:
         with self.cond:
             self.cond.notify_all()
         self.grabber.join(timeout=3)
+        with self.rec_lock:
+            if self.rec_dir is not None:
+                self._stop_locked()
         self.q.put(None)
         self.writer.join(timeout=30)
-        for f in (self.bin, self.csv_f, self.marks):
-            f.close()
+        self.marks.close()
         self.source.close()
 
     # ------------------------------------------------------------ requests
     def summary(self):
-        return (f'recording {self.seq} frames ({self.written} written, {self.dropped} dropped), '
-                f'{self.scale:g} size, to {self.out}')
+        where = f'recording to {self.rec_dir}' if self.rec_dir is not None else 'idle (not writing)'
+        return (f'{where}; {self.seq} frames seen, {self.written} written, {self.dropped} dropped, '
+                f'{self.scale:g} size, marks in {self.out}')
 
     def ping(self):
         seq, _, _ = self.next_frame(self.seq)
         return dict(ok=True, frames=seq, written=self.written, dropped=self.dropped, pose=self.summary(),
-                    recording=str(self.out))
+                    recording=str(self.rec_dir) if self.rec_dir is not None else None, folder=str(self.out),
+                    record_cmd=True)
 
     def capture(self, index, n=30, meta=None):
         """Mark a still stop: the next n frames; ok if their frame-to-frame motion is below STILL_MOTION."""
@@ -198,6 +268,8 @@ class Recorder:
             if not 2 <= n <= 300:
                 return dict(ok=False, reason='n must be 2..300')
             return self.capture(int(req['index']), n, req.get('meta'))
+        if cmd == 'record':
+            return self.record(bool(req.get('on')), req.get('meta'))
         return dict(ok=False, reason=f'unknown cmd {cmd!r}')
 
     def serve(self, host='0.0.0.0', port=PORT, stop=None):

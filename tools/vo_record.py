@@ -2,9 +2,10 @@
 
     ~/parol6/parol6-generic/run_vo_record.sh            # on the Jetson (desktop terminal or ssh)
 
-Owns the camera while it runs (close the depth/focus viewers first; Ctrl+C stops it). Records every frame pair
-to ~/parol6/data/vo_<date>_<time>/ and answers the PC's `register` / `capture` on TCP port 50660 with a mark
-of the still stop (p6v/vo_record.py). --source DIR replays left_*/right_*.png pairs instead (tests).
+Owns the camera while it runs (close the depth/focus viewers first; Ctrl+C stops it). Answers the PC's `register`
+/ `capture` on TCP port 50660 with a mark of the still stop, and writes frame pairs only while a route runs (the
+arm session sends record on/off), into ~/parol6/data/vo_<date>_<time>/<run>/ (p6v/vo_record.py). --always writes
+from the start into the folder itself (hand-held or standalone use). --source DIR replays left_*/right_*.png pairs instead (tests).
 """
 import argparse
 import json
@@ -38,6 +39,7 @@ def main():
     ap.add_argument('--scale', type=float, default=0.5, help='recorded size (0.5 = 640x400 per eye, as depth)')
     ap.add_argument('--calib', default=str(ROOT / 'configs' / 'stereo_calibration.json'))
     ap.add_argument('--port', type=int, default=PORT)
+    ap.add_argument('--always', action='store_true', help='write every frame from the start (no PC route needed)')
     ap.add_argument('--out', help='default ~/parol6/data/vo_<date>_<time>')
     a = ap.parse_args()
     out = Path(a.out) if a.out else Path.home() / 'parol6' / 'data' / f"vo_{time.strftime('%Y-%m-%d_%H%M%S')}"
@@ -45,7 +47,7 @@ def main():
     cal = json.loads(Path(a.calib).read_text()) if Path(a.calib).exists() else {}
     rec = Recorder(src, out, a.scale, printer=lambda m: print(m, flush=True),
                    settings=dict(camera=a.source or a.camera, rotate=a.rotate, calibration=a.calib,
-                                 calibration_created=cal.get('created')))
+                                 calibration_created=cal.get('created')), always=a.always)
     import signal
 
     def _term(*_):                      # kill / timeout / ssh hang-up: stop as Ctrl+C does (files closed cleanly)
@@ -53,7 +55,8 @@ def main():
     signal.signal(signal.SIGTERM, _term)
     if hasattr(signal, 'SIGHUP'):
         signal.signal(signal.SIGHUP, _term)
-    print(f'recording to {out} at {a.scale:g} size; Ctrl+C to stop', flush=True)
+    print(f"{'recording' if a.always else 'waiting for routes (record on/off from the PC)'}; marks and recordings in "
+          f"{out} at {a.scale:g} size; Ctrl+C to stop", flush=True)
     last = time.time()
     try:
         import threading

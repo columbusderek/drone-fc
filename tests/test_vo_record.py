@@ -48,7 +48,7 @@ class VoRecord(unittest.TestCase):
     def test_marks_still_and_moving_and_readback(self):
         with tempfile.TemporaryDirectory() as d:
             scene = Scene()
-            rec = Recorder(scene, d, scale=0.5, printer=lambda m: None, settings=dict(camera='test'))
+            rec = Recorder(scene, d, scale=0.5, printer=lambda m: None, settings=dict(camera='test'), always=True)
             try:
                 r0 = rec.capture(0, 10, dict(run='vo_test', phi=[1, 2, 3, 4, 5, 6]))
                 self.assertTrue(r0['ok'], r0)
@@ -76,6 +76,52 @@ class VoRecord(unittest.TestCase):
             self.assertTrue(np.array_equal(right, right))
             self.assertTrue(marks[0]['frames'][0] <= marks[0]['frame'] <= marks[0]['frames'][1])
 
+    def test_records_only_between_on_and_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            rec = Recorder(Scene(), d, scale=0.5, printer=lambda m: None)
+            stop = threading.Event()
+            t = threading.Thread(target=rec.serve, kwargs=dict(host='127.0.0.1', port=0, stop=stop), daemon=True)
+            t.start()
+            for _ in range(100):
+                if hasattr(rec, 'port'):
+                    break
+                time.sleep(.02)
+            ask = lambda req: request('127.0.0.1', req, port=rec.port, timeout=70)
+            try:
+                pong = ask({'cmd': 'ping'})
+                self.assertTrue(pong['record_cmd'])
+                self.assertIsNone(pong['recording'])
+                m = ask({'cmd': 'capture', 'index': 90, 'n': 5, 'meta': {}})      # a mark while idle still works
+                self.assertTrue(m['ok'], m)
+                time.sleep(.2)
+                self.assertEqual(rec.written, 0)
+                on = ask({'cmd': 'record', 'on': True, 'meta': {'run': 'vo_route_test'}})
+                self.assertTrue(on['ok'])
+                self.assertTrue(on['folder'].endswith('vo_route_test'))
+                ask({'cmd': 'capture', 'index': 0, 'n': 5, 'meta': {'run': 'vo_route_test'}})
+                time.sleep(.3)
+                off = ask({'cmd': 'record', 'on': False})
+                self.assertGreater(off['pairs'], 5)
+                n = rec.written
+                time.sleep(.3)
+                self.assertEqual(rec.written, n)                            # nothing after off
+                self.assertFalse(ask({'cmd': 'record', 'on': False})['recording'])
+            finally:
+                stop.set(); t.join(timeout=3); rec.close()
+            run = Path(d) / 'vo_route_test'
+            self.assertFalse((Path(d) / 'frames.bin').exists())
+            info = json.loads((run / 'record.json').read_text())
+            self.assertEqual((info['run'], info['height'], info['width']), ('vo_route_test', 40, 64))
+            self.assertIsNotNone(info['stopped'])
+            frames = [f[0] for f in read_frames(run)]
+            self.assertEqual(len(frames), n)
+            self.assertEqual(frames, list(range(frames[0], frames[0] + n)))     # contiguous, original seq numbers
+            with open(Path(d) / 'marks.jsonl') as f:
+                marks = [json.loads(l) for l in f]
+            self.assertTrue(frames[0] <= marks[1]['frame'] <= frames[-1])       # the route's mark is in its frames
+            self.assertLess(marks[0]['frame'], frames[0])
+            self.assertTrue((run / 'mark_00_left.png').exists())
+
     def test_tcp_same_protocol_as_station(self):
         with tempfile.TemporaryDirectory() as d:
             rec = Recorder(Scene(), d, scale=1.0, printer=lambda m: None)
@@ -89,7 +135,7 @@ class VoRecord(unittest.TestCase):
             try:
                 pong = request('127.0.0.1', {'cmd': 'ping'}, port=rec.port, timeout=10)
                 self.assertTrue(pong['ok'])
-                self.assertIn('recording', pong['pose'])
+                self.assertIn('idle', pong['pose'])
                 r = request('127.0.0.1', {'cmd': 'capture', 'index': 3, 'n': 5, 'meta': {}}, port=rec.port, timeout=10)
                 self.assertTrue(r['ok'], r)
                 self.assertEqual(r['index'], 3)
