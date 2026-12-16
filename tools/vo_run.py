@@ -1,0 +1,69 @@
+"""Run the VO prototype (p6v/vo.py) over a recording, on the Jetson (plan Step 8).
+
+    python3 tools/vo_run.py ~/parol6/data/vo_<...> [--run vo_route_<stamp>] [--from-seq N] [--to-seq N]
+
+Frames: <folder>/<run>/frames.bin if the run has its own (recorder after 2026-12-16 noon), else <folder>/frames.bin.
+Span: by default from the run's first mark to its last (the arm is still at both). Rectified at half size with the
+current configs/stereo_calibration.json. Writes vo_<run>.json next to marks.jsonl: one pose per frame (rectified
+left camera, world = the first frame), with inliers / tracks / keyframes, plus the run's marks. host/vo_eval.py
+compares it with the arm.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from p6v.vo import Rectifier, Settings, StereoVO, save_trajectory  # noqa: E402
+from p6v.vo_record import read_frames  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('folder')
+    ap.add_argument('--run', help='register run name (default: the run of the last mark)')
+    ap.add_argument('--from-seq', type=int)
+    ap.add_argument('--to-seq', type=int)
+    ap.add_argument('--calib', default=str(ROOT / 'configs' / 'stereo_calibration.json'))
+    a = ap.parse_args()
+    folder = Path(a.folder)
+    marks = [json.loads(l) for l in open(folder / 'marks.jsonl') if l.strip()]
+    run = a.run or next(m['meta'].get('run') for m in reversed(marks) if m.get('meta', {}).get('run'))
+    latest = {}
+    for m in marks:
+        if m.get('meta', {}).get('run') == run:
+            latest[m['index']] = m
+    marks = [latest[k] for k in sorted(latest)]
+    frames_dir = folder / run if (folder / run / 'frames.bin').exists() else folder
+    rec = json.loads((frames_dir / 'record.json').read_text())
+    first_row_seq = rec.get('trimmed', {}).get('first_seq') or rec.get('first_seq') or 1
+    s0 = a.from_seq or min(m['frame'] for m in marks)
+    s1 = a.to_seq or max(m['frame'] for m in marks)
+    cal = json.loads(Path(a.calib).read_text())
+    rect = Rectifier(cal, rec.get('scale', 0.5))
+    vo = StereoVO(rect.K, rect.baseline, Settings())
+    rows, t0, lost = [], time.time(), 0
+    for seq, t, L, R in read_frames(frames_dir, start=s0 - first_row_seq, count=s1 - s0 + 1):
+        f = vo.process(*rect(L, R))
+        lost += not f.ok
+        rows.append((seq, t, f))
+        if len(rows) % 500 == 0:
+            p = f.T_world_cam[:3, 3]
+            print(f'  frame {seq}: {len(rows)} done, {len(rows) / (time.time() - t0):.1f}/s, inliers {f.inliers}, '
+                  f'position {p.round(3).tolist()} m', flush=True)
+    if not rows or rows[0][0] != s0:
+        sys.exit(f'frames {s0}..{s1} not found in {frames_dir} (first seq {first_row_seq})')
+    n_kf = sum(f.keyframe for _, _, f in rows)
+    out = folder / f'vo_{run}.json'
+    save_trajectory(out, rows, dict(run=run, folder=str(folder), frames_dir=str(frames_dir), seqs=[s0, s1],
+                                    calibration=a.calib, calibration_created=cal.get('created'),
+                                    R1=cal['rectification']['R1'], settings=Settings().__dict__, marks=marks,
+                                    seconds=round(time.time() - t0, 1)))
+    print(f'{len(rows)} frames ({s0}..{s1}) in {time.time() - t0:.0f} s, {n_kf} keyframes, {lost} lost; wrote {out}')
+
+
+if __name__ == '__main__':
+    main()
