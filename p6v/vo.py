@@ -25,6 +25,7 @@ from . import geom
 @dataclass
 class Settings:
     max_corners: int = 600
+    quality: float = .01                 # Shi-Tomasi quality level (share of the strongest corner in each cell)
     min_distance_px: int = 10
     grid: tuple = (8, 5)                 # corners are picked per cell, so they cover the image
     patch: int = 11                      # stereo matching window (px, odd)
@@ -113,7 +114,7 @@ class StereoVO:
         for j in range(gy):
             for i in range(gx):
                 x0, x1, y0, y1 = w * i // gx, w * (i + 1) // gx, h * j // gy, h * (j + 1) // gy
-                c = cv2.goodFeaturesToTrack(img[y0:y1, x0:x1], per, .01, s.min_distance_px, blockSize=5)
+                c = cv2.goodFeaturesToTrack(img[y0:y1, x0:x1], per, s.quality, s.min_distance_px, blockSize=5)
                 if c is not None:
                     out.append(c.reshape(-1, 2) + [x0 + x_min, y0])
         return np.vstack(out).astype(np.float32) if out else np.zeros((0, 2), np.float32)

@@ -27,6 +27,8 @@ def main():
     ap.add_argument('--run', help='register run name (default: the run of the last mark)')
     ap.add_argument('--from-seq', type=int)
     ap.add_argument('--to-seq', type=int)
+    ap.add_argument('--set', action='append', default=[], metavar='NAME=VALUE', help='override a vo.Settings field')
+    ap.add_argument('--tag', default='', help='suffix for the output file (vo_<run><tag>.json)')
     ap.add_argument('--calib', default=str(ROOT / 'configs' / 'stereo_calibration.json'))
     a = ap.parse_args()
     folder = Path(a.folder)
@@ -44,7 +46,11 @@ def main():
     s1 = a.to_seq or max(m['frame'] for m in marks)
     cal = json.loads(Path(a.calib).read_text())
     rect = Rectifier(cal, rec.get('scale', 0.5))
-    vo = StereoVO(rect.K, rect.baseline, Settings())
+    st = Settings()
+    for kv in a.set:
+        k, v = kv.split('=', 1)
+        setattr(st, k, type(getattr(st, k))(float(v)) if not isinstance(getattr(st, k), tuple) else eval(v))
+    vo = StereoVO(rect.K, rect.baseline, st)
     rows, t0, lost = [], time.time(), 0
     for seq, t, L, R in read_frames(frames_dir, start=s0 - first_row_seq, count=s1 - s0 + 1):
         f = vo.process(*rect(L, R))
@@ -57,10 +63,10 @@ def main():
     if not rows or rows[0][0] != s0:
         sys.exit(f'frames {s0}..{s1} not found in {frames_dir} (first seq {first_row_seq})')
     n_kf = sum(f.keyframe for _, _, f in rows)
-    out = folder / f'vo_{run}.json'
+    out = folder / f'vo_{run}{a.tag}.json'
     save_trajectory(out, rows, dict(run=run, folder=str(folder), frames_dir=str(frames_dir), seqs=[s0, s1],
                                     calibration=a.calib, calibration_created=cal.get('created'),
-                                    R1=cal['rectification']['R1'], settings=Settings().__dict__, marks=marks,
+                                    R1=cal['rectification']['R1'], settings=st.__dict__, marks=marks,
                                     seconds=round(time.time() - t0, 1)))
     print(f'{len(rows)} frames ({s0}..{s1}) in {time.time() - t0:.0f} s, {n_kf} keyframes, {lost} lost; wrote {out}')
 
