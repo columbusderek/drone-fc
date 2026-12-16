@@ -453,13 +453,20 @@ Notes:
 | Edge | Connectors | Why |
 |---|---|---|
 | Front | J_JET, J_SYNC | Vision block is in front of the stack on its dampers |
-| Rear | J_ESC (to the V50A below), J_PWR, J_VJET | ESC harness, UBEC and Jetson-regulator sense come from the battery side at the rear |
-| Left | J_RC, USB-C | Receiver on the left rear arm; USB reachable from the side of the frame |
+| Rear | J_PWR, J_VJET | UBEC and Jetson-regulator sense come from the battery side at the rear |
+| Left | J_ESC (to the V50A below), J_RC, USB-C | V50A connector is on its left edge (see below); receiver on the left rear arm; USB reachable from the side of the frame |
 | Right | J_GPS, J_RID, microSD | GPS mast and Remote ID on the right rear; SD card reachable from the side |
 | Bottom side | buzzer pads | Buzzer taped under the stack |
 
-The exact position along each edge is set in layout; the ESC edge depends on where the V50A's
-connector is (open question).
+The exact position along each edge is set in layout.
+
+**V50A orientation (decided 2026-12-15).** From T-Motor's top and bottom views (corner marks ①–④; the
+bottom view is the top view flipped front-to-back): the 8-pin connector is on the edge between ② and ④,
+opposite the battery pads (between ① and ③), and the motor pads are on the other two edges. The V50A sits
+with its battery pads to the right (the power side) and ① front-right, so its connector faces **left**
+and each motor's pads point at their own arm: ESC 1 front-right, 2 front-left, 3 rear-right, 4 rear-left.
+Firmware motor order (M0 front-right, M1 rear-right, M2 rear-left, M3 front-left) to ESC channel is then
+M0→1, M1→3, M2→4, M3→2 (checked with props off in D4).
 
 ---
 
@@ -515,7 +522,8 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 2. ~~**MCU:** OK to order the **STM32H743VGT6** (1 MB) instead of the out-of-stock VIT6?~~
    **Decided 2026-12-15: STM32H743VGT6** (Derek). Stock is confirmed when the BOM is loaded for the order;
    if it has gone, the fallback is the H723/H725 with a new pin map.
-3. **Where is the V50A's connector** (which edge)? That fixes the FC's rear edge orientation.
+3. ~~**Where is the V50A's connector** (which edge)?~~ **Decided 2026-12-15:** left edge of the stack
+   (V50A battery pads to the right); J_ESC moves to the FC's left edge (section 5.3).
 4. **Remote ID module:** which one (and is it powered from 5 V)? Its connector assumes 5 V + UART.
 5. **UBEC:** which one on hand, its current rating (≥ 1.5 A needed, 3 A preferred) and set voltage.
 6. **J_PWR:** JST-GH 4 (pluggable) or solder pads (more robust)? Solder pads are more usual on 30 mm FCs.
