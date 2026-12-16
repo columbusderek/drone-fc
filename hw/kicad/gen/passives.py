@@ -58,17 +58,16 @@ for i, r in enumerate('TP6 TP7 TP8 TP9 TP10 TP11 TP12 TP13 TP14'.split()):
 rule('C27 C28 R20', ('pad', 'U7'), 'top')
 # microSD
 rule('C29 C30 R22 R23 R24 R25 R26 R27', ('pad', 'J4'), 'bot')
-# ESD at every connector pin, under the connector
-rule('D6 D7 D8 D9 D10 D11 R29 R31 R33 R35 R36 R38', ('pad', 'J5'), 'bot')
+# ESD arrays at the field-plugged connectors (GPS, receiver, Remote ID), under the connector
+rule('R29 R31 R33 R35 R36 R38', ('pad', 'J5'), 'bot')
 rule('R37 C31', ('pad', 'R36'), 'bot')
 rule('C32', ('pad', 'R38'), 'bot')
-rule('D12 D13 D14 D15 R39 R40', ('pad', 'J6'), 'bot')
+rule('U8 U9 R39 R40', ('pad', 'J6'), 'bot')
 rule('TP15', ('pos', 11.5, -12.5), 'bot')       # GPS PPS wire pad, near J_GPS
-rule('D16', ('pad', 'TP15'), 'bot')
-rule('D17 D18', ('pad', 'J7'), 'bot')
-rule('D19 D20', ('pad', 'J8'), 'bot')
-rule('D21 D22 D23 D24', ('pad', 'J9'), 'bot')
-rule('D25 D26 D27 D28 D29 D30 D31 R41 R42', ('pad', 'J10'), 'bot')
+rule('D6', ('pad', 'TP15'), 'bot')
+rule('U10', ('pad', 'J7'), 'bot')
+rule('U11', ('pad', 'J8'), 'bot')
+rule('R41 R42', ('pad', 'J10'), 'bot')
 rule('R43', ('pad', 'J11'), 'bot')
 rule('R44 C33', ('pad', 'R43'), 'bot')
 

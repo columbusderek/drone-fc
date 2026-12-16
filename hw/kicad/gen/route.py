@@ -42,7 +42,10 @@ STAGES = {
                     'DSHOT_M0', 'DSHOT_M1', 'DSHOT_M2', 'DSHOT_M3', 'ESC_S1', 'ESC_S2', 'ESC_S3', 'ESC_S4',
                     'SD_CK', 'SD_CK_C', 'SD_CMD', 'SD_D0', 'SD_D1', 'SD_D2', 'SD_D3'],
               drop_pins=['J3'], passes=40, timeout=2400),
-    'C': dict(nets=None, passes=80, timeout=7200),
+    'C': dict(nets=None, passes=50, timeout=10800),
+    # finish: stage C tracks stay movable (A, B and the stitching vias stay locked) so the
+    # router can rearrange them to complete the last connections
+    'D': dict(nets=None, passes=40, timeout=7200, keep_locks=True),
 }
 # Freerouting options: keep every track at its net-class width (no automatic neck-down into
 # fine-pitch pads, which made 0.075 mm tracks), keep copper 0.35 mm from the edge (rule is 0.3)
@@ -119,8 +122,9 @@ def run(stage):
     WORK.mkdir(exist_ok=True)
     board = pcbnew.LoadBoard(str(PCB))
     done = routed_nets(board)
-    for t in board.GetTracks():
-        t.SetLocked(True)
+    if not STAGES[stage].get('keep_locks'):
+        for t in board.GetTracks():
+            t.SetLocked(True)
     keep = stage_nets(board, done, stage)
     dsn, ses = WORK / f'stage_{stage}.dsn', WORK / f'stage_{stage}.ses'
     assert pcbnew.ExportSpecctraDSN(board, str(dsn))
@@ -129,6 +133,8 @@ def run(stage):
     assert n == 1
     i = t.index('(plane 3V3 ')                 # the In2 pour is filled after routing, not a plane
     t = t[:i] + t[block_end(t, i):]
+    for m in reversed(list(re.finditer(r'\(plane GND \(polygon (F|B)\.Cu', t))):   # outer pours (finish.py)
+        t = t[:m.start()] + t[block_end(t, m.start()):]
     if STAGES[stage]['nets'] is not None:
         t = filter_dsn(t, keep, STAGES[stage].get('drop_pins', ()))
     dsn.write_text(t, encoding='utf-8')
@@ -148,8 +154,9 @@ def run(stage):
         sys.exit('no session file written')
     before = len(board.GetTracks())
     assert pcbnew.ImportSpecctraSES(board, str(ses))
+    fixed = set().union(*(STAGES[k]['nets'] for k in ('A', 'B'))) if STAGES[stage].get('keep_locks') else done
     for tr in board.GetTracks():
-        if short(tr.GetNetname()) in done:
+        if short(tr.GetNetname()) in fixed:
             tr.SetLocked(True)
     print(f'stage {stage}: tracks+vias {before} -> {len(board.GetTracks())}')
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())

@@ -340,7 +340,8 @@ Stock checked on 2026-12-06 from LCSC's product API and the JLCPCB parts databas
 | 5 V TVS | SMAJ5.0A, SMA | C3012429 | 4,000 | 4,015 | Low stock. Alt: SMBJ5.0A C2925436 (1,040) |
 | Crystal | TXC 7B008000F01, 8 MHz 3225, 8 pF | C648984 | 2,355 | 2,360 | Low stock. Alt: X50328MSB2GI C115962 (5032, 20 pF, 436,020), needs a bigger footprint |
 | USB ESD | USBLC6-2SC6 (ST), SOT-23-6 | C7519 | 18,825 | — | Alt: UMW USBLC6-2SC6 C2687116 (155,280) |
-| Signal ESD | TPESD9B5.0ST5G, SOD-923 | C2682268 | 55,760 | 57,032 | One per external signal line (~22 pcs). The 4-line SRV05-4 has only 5 in stock |
+| Signal ESD | USBLC6-2SC6 (ST), SOT-23-6 | C7519 | 18,825 | — | Same part as USB: 4 more (GPS ×2, receiver, Remote ID), rail pin on that connector's 5 V |
+| PPS ESD | TPESD9B5.0ST5G, SOD-923 | C2682268 | 55,760 | 57,032 | One, on the GPS PPS wire pad |
 | Polyfuse | JK-nSMD050-30, 1206, 0.5 A hold | C720075 | 572,740 | 583,421 | 2 pcs |
 | Buttons (BOOT0, RESET) | TS-1187A-B-A-B, 5.1 mm | C318884 | 195,000 | 458,225 | JLC basic |
 | LED green | KT-0603G | C12624 | 46,850 | 70,315 | |
@@ -444,9 +445,9 @@ Notes:
    across the board.
 4. **DShot lines** from TIM1 pins straight to J_ESC, 47 Ω at the MCU, over unbroken GND.
 5. **Crystal** within 5 mm of PH0/PH1 with a GND guard; no traces under it.
-6. **SDMMC** traces under 25 mm, length-matched to ±2 mm, 22 Ω series on CK.
+6. **SDMMC** traces under 40 mm, 22 Ω series on CK. Lengths within 30 mm of each other: at the 50 MHz bus clock that is under 0.2 ns of skew, about 1% of a clock period, so tight matching buys nothing (the first plan said ±2 mm; relaxed in layout 2026-12-16).
 7. **USB** D+/D− as a 90 Ω pair, USBLC6 at the connector.
-8. **ESD** diode at every external connector pin, at the connector, with a short via to GND.
+8. **ESD** at the connectors that get plugged in the field (GPS, receiver, Remote ID, USB): one two-line array per connector, under it, with a short via to GND. The stack harnesses (J_ESC, J_JET, J_SYNC) are wired once to boards that share this ground and have none; DShot keeps its 47 Ω series resistors. (The first plan had a diode on every pin, 26 in all; they crowded the bottom so the board could not be routed.)
 9. **Decoupling** 100 nF at each MCU VDD pin, 4.7 µF bulk, 2 x 2.2 µF on VCAP (H743 LDO mode). VDDA
    through a ferrite bead.
 10. **Mounting holes** connected to GND through a 0 Ω/RC option, default not fitted (no ground loop
@@ -613,11 +614,11 @@ Values chosen during capture (not in the sections above):
 | BOOT0 | 10k to GND, button to 3V3; NRST 100 nF + button to GND, also on TC2030 | DFU and reset |
 | IMU / baro chip selects | 10k pull-ups (IMU to 3V3_IMU, baro to 3V3) | deselected while the MCU boots |
 | microSD | 10k pull-ups on CMD, D0–D3 and card detect; 22 Ω on CK; 10 µF + 100 nF | SD spec |
-| DShot | 47 Ω at the MCU, 10k pull-up to 3V3, ESD at the connector | as 2.4 |
+| DShot | 47 Ω at the MCU, 10k pull-up to 3V3; no ESD (stack harness, see 5.2 rule 8) | as 2.4 |
 | DShot → ESC channel | wired in hardware: M0 (PE9) → ESC 1, M1 (PE11) → 3, M2 (PE13) → 4, M3 (PE14) → 2 | the 5.3 mapping, so firmware motor index = timer channel; firmware can still remap |
 | ESC current input | 1k series + 10 nF | filter and pin protection |
 | I2C pull-ups | 2.2k to 3V3 on MAG and SYNC buses | 400 kHz |
-| ESD | TPESD9B5.0ST5G on 26 external signal lines; not on VBAT_ESC or VJET12 (above 5 V; the 100k dividers protect those pins) | |
+| ESD | USBLC6-2SC6 arrays on GPS (TX/RX, SCL/SDA), receiver and Remote ID; TPESD9B5.0ST5G on GPS PPS; none on the stack harnesses (J_ESC, J_JET, J_SYNC) or on VBAT_ESC/VJET12 (the 100k dividers protect those pins) | Changed in layout 2026-12-16 |
 | LM66100 | ~CE to VOUT through 10k, ST to GND, N/C open | Datasheet SLVSEZ8A: ~CE to GND (fig. 12) blocks a reversed input but leaves the switch on both ways, so with USB plugged in and the UBEC a little lower, USB would feed back into the UBEC. ~CE to VOUT (fig. 13) adds reverse current blocking and still blocks a reversed input; the 10k limits CE pin current then (sec. 9.2.1.2) |
 | Mounting holes | 4.0 mm plated, 5 mm pad, all on net CHASSIS; 0 Ω to GND not fitted | 5.2 rule 10 |
 | BMP581 footprint | drawn from BST-BMP581-DS004-13 fig. 32: pads 0.325 x 0.3, pitch 0.5, rows 1.525 apart, no mask under the part | project library |

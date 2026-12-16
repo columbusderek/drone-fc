@@ -42,8 +42,16 @@ def TP(net, fp=TP1, **f):
 
 
 def ESD(net):
-    """TPESD9B5.0ST5G bidirectional 5 V TVS, one per external signal line."""
+    """TPESD9B5.0ST5G bidirectional 5 V TVS for a single line (the GPS PPS wire pad)."""
     part('D', 'Device:D_TVS', 'TPESD9B5.0ST5G', ESD_FP, {1: net, 2: 'GND'}, LCSC='C2682268')
+
+
+def ESD2(a, b, rail):
+    """USBLC6-2SC6, two lines, rail pin on that connector's supply. ESD only at connectors that are
+    plugged in the field (GPS, receiver, Remote ID); the stack harnesses (J_ESC, J_JET, J_SYNC) are
+    wired once and share ground, so they have none (FC_HARDWARE.md 5.2 rule 8)."""
+    part('U', 'Power_Protection:USBLC6-2SC6', 'USBLC6-2SC6', 'Package_TO_SOT_SMD:SOT-23-6',
+         {1: a, 6: a, 3: b, 4: b, 5: rail, 2: 'GND'}, LCSC='C7519')
 
 
 def FLAG(net):
@@ -211,45 +219,37 @@ part('J', 'Connector_Generic:Conn_01x08', 'J_ESC', 'Connector_JST:JST_SH_SM08B-S
 for mcu_net, esc in (('DSHOT_M0', 'ESC_S1'), ('DSHOT_M1', 'ESC_S3'), ('DSHOT_M2', 'ESC_S4'), ('DSHOT_M3', 'ESC_S2')):
     R('47', mcu_net, esc)
     R('10k', '3V3', esc)                 # idle-high bus for bidirectional DShot
-    ESD(esc)
 R('100k', 'VBAT_ESC', 'VBAT_SENSE', fp=R0805)   # 36.3 V full scale; 6S never crosses the board
 R('10k', 'VBAT_SENSE', 'GND')
 C('100n', 'VBAT_SENSE')
 R('1k', 'ESC_CURR', 'CURR_SENSE')                # current-sense input filter
 C('10n', 'CURR_SENSE')
-ESD('ESC_CURR')
-ESD('ESC_TLM')
 # J_GPS (GH-6, Holybro Micro M10 order) + PPS pad
 part('J', 'Connector_Generic:Conn_01x06', 'J_GPS', 'Connector_JST:JST_GH_SM06B-GHS-TB_1x06-1MP_P1.25mm_Horizontal',
      {1: '5V_EXT1', 2: 'GPS_TX', 3: 'GPS_RX', 4: 'MAG_SCL', 5: 'MAG_SDA', 6: 'GND'}, LCSC='C133065')
 R('2.2k', '3V3', 'MAG_SCL')
 R('2.2k', '3V3', 'MAG_SDA')
 TP('GPS_PPS', fp=TP2)
-for n in ('GPS_TX', 'GPS_RX', 'MAG_SCL', 'MAG_SDA', 'GPS_PPS'):
-    ESD(n)
+ESD2('GPS_TX', 'GPS_RX', '5V_EXT1')
+ESD2('MAG_SCL', 'MAG_SDA', '5V_EXT1')
+ESD('GPS_PPS')
 # J_RC (GH-4)
 part('J', 'Connector_Generic:Conn_01x04', 'J_RC', 'Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal',
      {1: '5V_EXT1', 2: 'GND', 3: 'RC_IBUS', 4: 'RC_SENS'}, LCSC='C189895')
-ESD('RC_IBUS')
-ESD('RC_SENS')
+ESD2('RC_IBUS', 'RC_SENS', '5V_EXT1')
 # J_RID (GH-4)
 part('J', 'Connector_Generic:Conn_01x04', 'J_RID', 'Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal',
      {1: '5V_EXT2', 2: 'GND', 3: 'RID_TX', 4: 'RID_RX'}, LCSC='C189895')
-ESD('RID_TX')
-ESD('RID_RX')
+ESD2('RID_TX', 'RID_RX', '5V_EXT2')
 # J_JET (GH-6)
 part('J', 'Connector_Generic:Conn_01x06', 'J_JET', 'Connector_JST:JST_GH_SM06B-GHS-TB_1x06-1MP_P1.25mm_Horizontal',
      {1: 'GND', 2: 'JET_TX', 3: 'JET_RX', 4: 'JET_CTS', 5: 'JET_RTS', 6: 'GND'}, LCSC='C133065')
-for n in ('JET_TX', 'JET_RX', 'JET_CTS', 'JET_RTS'):
-    ESD(n)
 # J_SYNC (GH-10)
 part('J', 'Connector_Generic:Conn_01x10', 'J_SYNC', 'Connector_JST:JST_GH_SM10B-GHS-TB_1x10-1MP_P1.25mm_Horizontal',
      {1: '5V_EXT2', 2: '3V3', 3: 'GND', 4: 'SYNC_TX', 5: 'SYNC_RX', 6: 'SYNC_SCL', 7: 'SYNC_SDA', 8: 'CAM_FSYNC',
       9: 'SYNC_GPIO1', 10: 'SYNC_GPIO2'}, LCSC='C2683602')
 R('2.2k', '3V3', 'SYNC_SCL')
 R('2.2k', '3V3', 'SYNC_SDA')
-for n in ('SYNC_TX', 'SYNC_RX', 'SYNC_SCL', 'SYNC_SDA', 'CAM_FSYNC', 'SYNC_GPIO1', 'SYNC_GPIO2'):
-    ESD(n)
 # J_VJET (GH-2): Jetson 12 V sense, 30.8 V full scale
 part('J', 'Connector_Generic:Conn_01x02', 'J_VJET', 'Connector_JST:JST_GH_SM02B-GHS-TB_1x02-1MP_P1.25mm_Horizontal',
      {1: 'VJET12', 2: 'GND'}, LCSC='C54582897')
