@@ -9,7 +9,8 @@ vision system (Jetson, stereo beam, Pico sync board) will need, so adding them n
 Sources: [FC_FIRMWARE.md](FC_FIRMWARE.md), [AGENTS.md](../AGENTS.md), and the "Drone design" tab
 of the PAROL6 → Drone Vision doc. Parts and stock were looked up on 2026-12-06.
 
-Safety: nothing in this document powers an ESC or motors. The ESC connector pin order is
+Safety: nothing in this document powers an ESC or motors. The ESC connector's signal order is
+known from T-Motor's V50A drawing; which end is pin 1, and how the harness crosses, are
 **unconfirmed** (section 4.3). Before the board is ever connected to the V50A, Derek checks it
 against the real ESC with a meter, ESC unpowered. AGENTS.md rules apply to every later bring-up step.
 
@@ -363,7 +364,7 @@ Recommendation: draw the LQFP100 footprint, order VGT6, and keep VIT6 as a drop-
 
 | Ref | Connector | LCSC # | LCSC / JLC stock | Pins (1 → n) |
 |---|---|---|---|---|
-| J_ESC | JST SM08B-SRSS-TB, SH 1.0 mm 8-pin | C160407 | 143,805 / 146,231 | Betaflight order (**to confirm**): VBAT, GND, CURR, TLM, M1, M2, M3, M4 |
+| J_ESC | JST SM08B-SRSS-TB, SH 1.0 mm 8-pin | C160407 | 143,805 / 146,231 | V50A order (T-Motor drawing, 2026-12-15): GND, BAT+, M1, M2, M3, M4, CURR, TLM; pin-1 end and harness to confirm |
 | J_GPS | JST-GH 8 (SH-SM08B-GHS-TB clone) | C42376901 | 72,595 / 45,246 | 5V, GND, GPS_TX(FC→GPS), GPS_RX, SCL, SDA, PPS, 3V3 (spare) |
 | J_RC | JST SM04B-GHS-TB, GH 4 | C189895 | 44,885 / 47,523 | 5V, GND, IBUS (RX), SENS (TX) |
 | J_RID | JST SM04B-GHS-TB, GH 4 | C189895 | as above | 5V, GND, TX, RX |
@@ -380,12 +381,14 @@ Notes:
 
 - The GH-8 and GH-2 picks are clones because the genuine JST parts are not stocked; they mate with
   genuine GH housings. Genuine SM08B-GHS-TB can be consigned if wanted.
-- **ESC connector order.** The Betaflight "FC connector standard" document (2023) defines the 8-pin
-  ESC connector on a JST-SH, but its pin table is a schematic PDF I could not read reliably, and
-  ReadyMadeRC/T-Motor publish no V50A pinout. The order above is the one most 30.5 mm 4-in-1 ESCs
-  use. **Derek: check the V50A's silkscreen and its 8P/8P harness with a meter before the schematic
-  is drawn.** If the V50A differs, the FC follows the V50A (the harness is what we have), and the
-  CURR/TLM pins can be swapped with 0 Ω links if they are unsure.
+- **ESC connector order.** T-Motor's V50A drawing (bottom view, sent by Derek 2026-12-15) labels the
+  8-pin connector in this order along its length: **−(GND), +(BAT+), 1, 2, 3, 4, CURR, TELE**.
+  This is not the order earlier assumed (VBAT, GND, CURR, TLM, M1–M4), so J_ESC follows the V50A.
+  Still to confirm with a meter, ESC unpowered: which end of the ESC's socket is the GND pin
+  (the drawing shows the sequence, not JST pin 1), and whether the supplied 8P/8P harness is
+  straight (pin n to pin n) or reversed. J_ESC is then laid out so each signal lands on its
+  own name through that harness. BAT+ on this connector is the full pack voltage: it only feeds
+  the VBAT divider, which sits right at J_ESC.
 - Motor numbers on the ESC connector (M1–M4) are ESC channels, not arm positions. The firmware's
   motor order (M0 front-right, M1 rear-right, M2 rear-left, M3 front-left) is mapped to ESC channels
   by a table in the firmware, set in D4 with props off.
@@ -416,7 +419,7 @@ Notes:
 2. **Buck** (inductor and switch node) on the bottom, in the rear corner by J_PWR, at least 10 mm
    from the IMU. Small switch-node copper; input cap loop as tight as the footprint allows.
 3. **ESC connector and VBAT divider** at the rear edge, at least 10 mm from the IMU. The VBAT net runs
-   only from J_ESC pin 1 to the 100k resistor, which sits right at the connector, so 6S never travels
+   only from J_ESC's BAT+ pin to the 100k resistor, which sits right at the connector, so 6S never travels
    across the board.
 4. **DShot lines** from TIM1 pins straight to J_ESC, 47 Ω at the MCU, over unbroken GND.
 5. **Crystal** within 5 mm of PH0/PH1 with a GND guard; no traces under it.
