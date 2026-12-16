@@ -104,9 +104,13 @@ FLAG('GND')
 part('D', 'Device:D_Zener', 'SMAJ5.0A', 'Diode_SMD:D_SMA', {1: '5V_IN', 2: 'GND'}, LCSC='C3012429')  # unidirectional TVS
 C('22u', '5V_IN', fp=C0805)
 C('100n', '5V_IN')
-# Ideal diode: reverse polarity and no back-feed out of J_PWR. ~CE low = on.
-part('U', 'Power_Management:LM66100DCK', 'LM66100', 'Package_TO_SOT_SMD:SOT-363_SC-70-6',
-     {1: '5V_IN', 2: 'GND', 3: 'GND', 6: '5V_MAIN'})
+# Ideal diode (LM66100 datasheet SLVSEZ8A 8.3.1/8.3.2): ~CE to VOUT gives always-on reverse current
+# blocking (off when 5V_MAIN > 5V_IN + 35 mV, e.g. USB present and the UBEC a little lower) and still
+# blocks a reversed input; RCE limits the CE pin current during a negative input (sec. 9.2.1.2).
+# ~CE to GND, the stand-alone RPP circuit, would leave the switch on in both directions.
+part('U', 'fc_rev_a:LM66100DCK', 'LM66100', 'Package_TO_SOT_SMD:SOT-363_SC-70-6',
+     {1: '5V_IN', 2: 'GND', 3: 'LM_CE', 5: 'GND', 6: '5V_MAIN'})   # unused ST to GND (datasheet); N/C floats
+R('10k', 'LM_CE', '5V_MAIN')
 # USB-C, device only, 5.1k on CC1/CC2
 part('J', 'Connector:USB_C_Receptacle_USB2.0_16P', 'USB-C', 'Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12',
      {'A1': 'GND', 'B1': 'GND', 'A12': 'GND', 'B12': 'GND', 'SH': 'GND',

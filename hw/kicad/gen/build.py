@@ -79,7 +79,15 @@ def project_library():
         for p in find(sub, 'pin'):
             if str(first(p, 'number')[1]) in ('10', '15'):
                 p[1] = 'tri_state'
-    return ['kicad_symbol_lib', ['version', '20241209'], ['generator', Q('fc_gen')], sym, bmi]
+    # LM66100: ST is open-drain and the datasheet ties it to GND when unused; passive here so ERC
+    # does not call that a pin conflict with the GND power flag.
+    lm = symbol_def('Power_Management:LM66100DCK')
+    lm[1] = Q('LM66100DCK')
+    for sub in find(lm, 'symbol'):
+        for p in find(sub, 'pin'):
+            if str(first(p, 'number')[1]) == '5':
+                p[1] = 'passive'
+    return ['kicad_symbol_lib', ['version', '20241209'], ['generator', Q('fc_gen')], sym, bmi, lm]
 
 
 # ------------------------------------------------------------------ build

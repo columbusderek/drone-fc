@@ -1,7 +1,7 @@
 # FC PCB rev A: hardware design (D5)
 
 Status: **reviewed by Derek 2026-12-15; KiCad schematic captured the same day** (`hw/kicad/`, generated
-from `hw/kicad/gen/design.py`; ERC 0 errors, netlist checked against `hw/pinmap.csv`). Layout not started.
+from `hw/kicad/gen/design.py`; ERC clean, netlist checked against `hw/pinmap.csv`, all footprints drawn). Layout not started.
 
 Goal: one 30.5 mm board that flies the 7" 6S quad now, and already carries every connection the
 vision system (Jetson, stereo beam, Pico sync board) will need, so adding them needs no respin.
@@ -553,9 +553,9 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 
 ## 8. Schematic capture (2026-12-15)
 
-`hw/kicad/fc_rev_a/`, four sheets (MCU, Power, Sensors, Connectors), 152 parts, 120 nets. Built by
-`hw/kicad/gen/build.py` from `design.py`; see `hw/kicad/README.md`. Checks: KiCad ERC 0 errors, 1 warning
-(TF-01A footprint not drawn yet); KiCad's netlist matches all 60 MCU pins in `pinmap.csv`, no
+`hw/kicad/fc_rev_a/`, four sheets (MCU, Power, Sensors, Connectors), 153 parts, 121 nets. Built by
+`hw/kicad/gen/build.py` from `design.py`; see `hw/kicad/README.md`. Checks: KiCad ERC 0 errors, 0 warnings;
+every pin of the parts on project footprints has a pad; KiCad's netlist matches all 60 MCU pins in `pinmap.csv`, no
 single-node nets, connector pinouts as decided. PDF: `hw/kicad/fc_rev_a_schematic.pdf`.
 
 Values chosen during capture (not in the sections above):
@@ -574,15 +574,16 @@ Values chosen during capture (not in the sections above):
 | ESC current input | 1k series + 10 nF | filter and pin protection |
 | I2C pull-ups | 2.2k to 3V3 on MAG and SYNC buses | 400 kHz |
 | ESD | TPESD9B5.0ST5G on 26 external signal lines; not on VBAT_ESC or VJET12 (above 5 V; the 100k dividers protect those pins) | |
-| LM66100 | ~CE to GND (always on), ST unused | **check against the datasheet's reverse-polarity section before layout** |
+| LM66100 | ~CE to VOUT through 10k, ST to GND, N/C open | Datasheet SLVSEZ8A: ~CE to GND (fig. 12) blocks a reversed input but leaves the switch on both ways, so with USB plugged in and the UBEC a little lower, USB would feed back into the UBEC. ~CE to VOUT (fig. 13) adds reverse current blocking and still blocks a reversed input; the 10k limits CE pin current then (sec. 9.2.1.2) |
 | Mounting holes | 4.0 mm plated, 5 mm pad, all on net CHASSIS; 0 Ω to GND not fitted | 5.2 rule 10 |
 | BMP581 footprint | drawn from BST-BMP581-DS004-13 fig. 32: pads 0.325 x 0.3, pitch 0.5, rows 1.525 apart, no mask under the part | project library |
+| TF-01A footprint | from HRO drawing TF-01A rev A (LCSC C91145), read from the PDF's vector data: 9 contacts 0.70 x 1.30 at 1.10 pitch, shell pads 2.00 x 1.20 and 1.40 x 1.20, two 1.0 mm NPTH locating holes 8.00 apart | the lower right shell pad's position (14.70 below the upper pads) is not dimensioned, so it is measured from the drawing; check it against a real socket before ordering. Card detect closes to the shell with a card in, so SD_DETECT reads low = card present |
 
 ## 9. Next steps (after review)
 
 1. Derek answers section 7; this document is updated.
 2. Open `hw/fc_rev_a.ioc` in CubeMX once and commit its re-saved version.
-3. ~~KiCad schematic, with ERC~~ (done, section 8); then the TF-01A footprint, placement and routing per section 5; DRC with
+3. ~~KiCad schematic, with ERC, and the project footprints~~ (done, section 8); then placement and routing per section 5; DRC with
    JLCPCB's rules; BOM and CPL with the LCSC numbers above.
 4. Order 5 bare boards and have 2–3 assembled: a spare if one is damaged in bring-up, and a
    second board to compare IMU noise against (IMU_TEST_RIG.md T3).
