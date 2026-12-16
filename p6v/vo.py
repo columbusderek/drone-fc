@@ -1,17 +1,18 @@
 """Stereo visual odometry, prototype (plan Step 8, step 4): Python/OpenCV, offline on recorded pairs.
 
 Per frame (half-size pairs as recorded, rectified here):
-  1. Track the current keyframe's features into this left image, frame to frame (pyramidal KLT, forward-backward
-     check).
-  2. Camera pose against the keyframe from those 2D tracks and the keyframe's 3D points (PnP + RANSAC, then a
-     Levenberg-Marquardt refinement on the inliers, started from the previous pose).
-  3. New keyframe when too few tracks or inliers are left: fresh corners (Shi-Tomasi, spread over a grid), each
-     matched along its row in the right image (normalised cross-correlation over the disparity range, sub-pixel
-     parabola, uniqueness ratio, left-right check) and triangulated from the baseline.
+  1. Track the live landmarks into this left image, frame to frame (pyramidal KLT, forward-backward check).
+  2. Camera pose from those 2D tracks and the landmarks' 3D positions (PnP + RANSAC, then Levenberg-Marquardt on the
+     inliers, started from the previous pose); tracks that do not fit are dropped.
+  3. New keyframe when the tracks thin out and the image has moved: the live tracks are matched in the right eye
+     again (one more sighting each), fresh corners (Shi-Tomasi on a grid, sub-pixel) fill the gaps, matched along
+     their row in the right image (NCC over the disparity range, sub-pixel parabola, uniqueness ratio, left-right
+     check) and triangulated from the baseline.
+  4. Windowed bundle adjustment (ba.py) over the last keyframes: their poses and every point they saw.
 Poses are of the rectified left camera, world = the first frame's rectified left camera; `to_left` turns a motion
 into the unrectified left camera's frame (the hand-eye frame).
 
-No loop closure and no bundle adjustment: this is the drift baseline the C++ port has to match or beat.
+No loop closure: this is the drift baseline the C++ port has to match or beat.
 """
 import json
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from . import geom
+from . import ba, geom
 
 
 @dataclass
@@ -43,6 +44,10 @@ class Settings:
     kf_min: int = 60                     # keyframe's own points, or below kf_min; and only once the image has moved
     kf_move_px: float = 8.0              # median track displacement since the keyframe
     max_depth_m: float = 3.0
+    ba_window: int = 8                   # keyframes in the bundle adjustment (< 2: none)
+    ba_iters: int = 10
+    huber_px: float = 1.0
+    ba_drop_px: float = 3.0              # tracks whose newest sighting misfits by more are dropped
 
 
 @dataclass
@@ -92,51 +97,70 @@ class Rectifier:
 
 
 class StereoVO:
+    """Landmarks live across keyframes: a point is triangulated once (at the keyframe where it is first matched in
+    the right eye), tracked by KLT frame to frame, and observed again at every later keyframe while it lasts; the
+    windowed bundle adjustment (ba.py) then refines the last `ba_window` keyframes and their points together."""
+
     def __init__(self, K, baseline, settings=None):
         self.K, self.b, self.s = np.asarray(K, float), float(baseline), settings or Settings()
-        self.T = np.eye(4)                   # world <- current camera
-        self.kf = None                       # keyframe: T_world_kf, pts3 (n,3) in kf camera, tracked 2D (n,2), alive
+        self.T = np.eye(4)                       # world <- current camera
+        self.X = np.zeros((0, 3))                # landmark positions (world)
+        self.tr_id = np.zeros(0, int)            # live tracks: landmark id, position in the last image
+        self.tr_uv = np.zeros((0, 2), np.float32)
+        self.kfs = []                            # dict(T_wc, ids, uv, ur, frame)
         self.prev = None
-        self.T_kf_cur = np.eye(4)
+        self.low_disp = None
         self.n = 0
+        self.ba_log = []
 
     # ------------------------------------------------------------ stereo points
-    def corners(self, img, x_min=0):
-        """Shi-Tomasi corners spread over a grid, right of x_min (the part of the left image the right eye shares)."""
+    def corners(self, img, x_min=0, mask=None, per_cell=None):
+        """Shi-Tomasi corners spread over a grid, right of x_min (the part of the left image the right eye shares),
+        refined to sub-pixel; `per_cell` (gy, gx) caps how many each cell still needs."""
         s = self.s
         gx, gy = s.grid
         h, w = img.shape
         x_min = int(min(max(0, x_min), w * .6))
-        img = img[:, x_min:]
-        w = img.shape[1]
         per = max(4, s.max_corners // (gx * gy))
         out = []
         for j in range(gy):
             for i in range(gx):
-                x0, x1, y0, y1 = w * i // gx, w * (i + 1) // gx, h * j // gy, h * (j + 1) // gy
-                c = cv2.goodFeaturesToTrack(img[y0:y1, x0:x1], per, s.quality, s.min_distance_px, blockSize=5)
+                x0, x1 = x_min + (w - x_min) * i // gx, x_min + (w - x_min) * (i + 1) // gx
+                y0, y1 = h * j // gy, h * (j + 1) // gy
+                want = per if per_cell is None else per - per_cell[j, i]
+                if want < 2:
+                    continue
+                c = cv2.goodFeaturesToTrack(img[y0:y1, x0:x1], int(want), s.quality, s.min_distance_px, blockSize=5,
+                                            mask=None if mask is None else mask[y0:y1, x0:x1])
                 if c is not None:
-                    out.append(c.reshape(-1, 2) + [x0 + x_min, y0])
-        return np.vstack(out).astype(np.float32) if out else np.zeros((0, 2), np.float32)
+                    out.append(c.reshape(-1, 2) + [x0, y0])
+        if not out:
+            return np.zeros((0, 2), np.float32)
+        pts = np.vstack(out).astype(np.float32)
+        cv2.cornerSubPix(img, pts.reshape(-1, 1, 2), (3, 3), (-1, -1),
+                         (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 20, .01))
+        return pts
 
     def match_right(self, L, R, pts):
-        """Disparity of each left point along its row in the right image; nan where no reliable match."""
-        s, hp = self.s, self.s.patch // 2
+        """Disparity of each left point (sub-pixel position) along its row in the right image; nan where no
+        reliable match (NCC, sub-pixel parabola, uniqueness, left-right check)."""
+        s, p = self.s, self.s.patch
+        hp = p // 2
         h, w = L.shape
         d = np.full(len(pts), np.nan)
         Lf, Rf = L.astype(np.float32), R.astype(np.float32)
         for k, (x, y) in enumerate(pts):
-            xi, yi = int(round(x)), int(round(y))
-            if yi - hp < 0 or yi + hp >= h or xi - hp < 0 or xi + hp >= w:
+            if y - hp < 0 or y + hp > h - 1 or x - hp < 0 or x + hp > w - 1:
                 continue
-            lo = max(hp, int(xi - s.max_disp_px))
-            hi = int(xi - s.min_disp_px)
-            if hi - lo < 4:
+            dmax = min(s.max_disp_px, x - hp)
+            nc = int(dmax - s.min_disp_px) + 1
+            if nc < 5:
                 continue
-            tpl = Lf[yi - hp:yi + hp + 1, xi - hp:xi + hp + 1]
+            x0 = x - dmax                                             # candidate j <-> right column x0 + j
+            tpl = cv2.getRectSubPix(Lf, (p, p), (float(x), float(y)))
             if tpl.std() < 2:
                 continue
-            strip = Rf[yi - hp:yi + hp + 1, lo - hp:hi + hp + 1]
+            strip = cv2.getRectSubPix(Rf, (nc + p - 1, p), (float(x0 + (nc - 1) / 2), float(y)))
             c = cv2.matchTemplate(strip, tpl, cv2.TM_CCOEFF_NORMED).ravel()
             j = int(np.argmax(c))
             best = c[j]
@@ -146,35 +170,100 @@ class StereoVO:
             if len(others) and others.max() > s.unique_ratio * best:
                 continue
             den = c[j - 1] - 2 * best + c[j + 1]
-            sub = .5 * (c[j - 1] - c[j + 1]) / den if den < 0 else 0.0
-            xr = lo + j + sub
-            # left-right check: the right patch matched back along the left row lands on x
-            rt = Rf[yi - hp:yi + hp + 1, int(round(xr)) - hp:int(round(xr)) + hp + 1]
-            l0, l1 = max(hp, int(round(xr)) + int(s.min_disp_px) - 2), min(w - hp - 1, int(round(xr + s.max_disp_px)))
-            if rt.shape != tpl.shape or l1 - l0 < 4:
+            xr = x0 + j + (.5 * (c[j - 1] - c[j + 1]) / den if den < 0 else 0.0)
+            # left-right: the right patch, searched along the left row over the disparity range, lands on x
+            lmax = min(s.max_disp_px, w - 1 - hp - xr)
+            n2 = int(lmax - s.min_disp_px) + 1
+            if n2 < 5:
                 continue
-            c2 = cv2.matchTemplate(Lf[yi - hp:yi + hp + 1, l0 - hp:l1 + hp + 1], rt, cv2.TM_CCOEFF_NORMED).ravel()
-            if abs(l0 + int(np.argmax(c2)) - xi) > 1:
+            l0 = xr + s.min_disp_px
+            rt = cv2.getRectSubPix(Rf, (p, p), (float(xr), float(y)))
+            c2 = cv2.matchTemplate(cv2.getRectSubPix(Lf, (n2 + p - 1, p), (float(l0 + (n2 - 1) / 2), float(y))), rt,
+                                   cv2.TM_CCOEFF_NORMED).ravel()
+            if abs(l0 + int(np.argmax(c2)) - x) > 1.5:
                 continue
             d[k] = x - xr
         return d
 
+    def triangulate(self, pts, d):
+        f, cx, cy = self.K[0, 0], self.K[0, 2], self.K[1, 2]
+        z = f * self.b / d
+        return np.column_stack([(pts[:, 0] - cx) * z / f, (pts[:, 1] - cy) * z / self.K[1, 1], z])
+
+    # ------------------------------------------------------------ keyframes
     def keyframe(self, L, R):
-        x_min = self.s.overlap_margin * self.low_disp if getattr(self, 'low_disp', None) else 0
-        pts = self.corners(L, x_min)
+        s = self.s
+        h, w = L.shape
+        # existing tracks: matched again in the right eye (an extra depth measurement for the adjustment)
+        d_old = self.match_right(L, R, self.tr_uv) if len(self.tr_uv) else np.zeros(0)
+        # new corners where there are no tracks yet
+        mask = np.full((h, w), 255, np.uint8)
+        gx, gy = s.grid
+        x_min = s.overlap_margin * self.low_disp if self.low_disp else 0
+        x_min = int(min(max(0, x_min), w * .6))
+        per_cell = np.zeros((gy, gx), int)
+        for x, y in self.tr_uv:
+            cv2.circle(mask, (int(round(x)), int(round(y))), s.min_distance_px, 0, -1)
+            if x >= x_min:
+                per_cell[min(gy - 1, int(y * gy / h)), min(gx - 1, int((x - x_min) * gx / (w - x_min)))] += 1
+        pts = self.corners(L, x_min, mask, per_cell)
         d = self.match_right(L, R, pts) if len(pts) else np.zeros(0)
         ok = np.isfinite(d) & (d > 0)
         pts, d = pts[ok], d[ok]
-        self.low_disp = float(np.percentile(d, 10)) if len(d) >= 20 else None
-        f, cx, cy = self.K[0, 0], self.K[0, 2], self.K[1, 2]
-        z = f * self.b / d
-        keep = z < self.s.max_depth_m
-        pts, z = pts[keep], z[keep]
-        P = np.column_stack([(pts[:, 0] - cx) * z / f, (pts[:, 1] - cy) * z / self.K[1, 1], z])
-        self.kf = dict(T_world=self.T.copy(), pts3=P, uv=pts.copy(), uv0=pts.copy(), alive=np.ones(len(pts), bool),
-                       frame=self.n)
-        self.T_kf_cur = np.eye(4)
-        return len(pts)
+        P = self.triangulate(pts, d)
+        keep = (P[:, 2] < s.max_depth_m) & (P[:, 2] > .05)
+        pts, d, P = pts[keep], d[keep], P[keep]
+        d_all = np.r_[d_old[np.isfinite(d_old)], d]
+        if len(d_all) >= 20:
+            self.low_disp = float(np.percentile(d_all, 10))
+        if len(self.tr_uv) == 0 and len(pts) == 0:
+            self.kfs.append(dict(T_wc=self.T.copy(), ids=np.zeros(0, int), uv=np.zeros((0, 2)), ur=np.zeros(0),
+                                 frame=self.n))
+            self.kf_ids, self.kf_uv = self.tr_id.copy(), self.tr_uv.copy()
+            return 0
+        new_ids = np.arange(len(self.X), len(self.X) + len(pts))
+        Xw = (self.T[:3, :3] @ P.T).T + self.T[:3, 3]
+        self.X = np.vstack([self.X, Xw])
+        self.kfs.append(dict(T_wc=self.T.copy(), ids=np.r_[self.tr_id, new_ids],
+                             uv=np.vstack([self.tr_uv, pts]).astype(float),
+                             ur=np.r_[self.tr_uv[:, 0] - d_old if len(d_old) else np.zeros(0), pts[:, 0] - d],
+                             frame=self.n))
+        self.tr_id = np.r_[self.tr_id, new_ids]
+        self.tr_uv = np.vstack([self.tr_uv, pts]).astype(np.float32)
+        if s.ba_window > 1 and len(self.kfs) >= 2:
+            self.adjust()
+        self.kf_ids, self.kf_uv = self.tr_id.copy(), self.tr_uv.copy()
+        return len(self.tr_id)
+
+    def adjust(self):
+        """Bundle adjustment over the last ba_window keyframes (the oldest of them held)."""
+        s = self.s
+        win = self.kfs[-s.ba_window:]
+        kf = np.concatenate([np.full(len(k['ids']), i) for i, k in enumerate(win)])
+        ids = np.concatenate([k['ids'] for k in win])
+        uv = np.vstack([k['uv'] for k in win])
+        ur = np.concatenate([k['ur'] for k in win])
+        # points need 3 measured coordinates: two sightings, or one with the right eye
+        dims = np.bincount(ids, weights=2 + np.isfinite(ur), minlength=len(self.X))
+        use = dims[ids] >= 3
+        kf, ids, uv, ur = kf[use], ids[use], uv[use], ur[use]
+        if len(ids) < 30:
+            return
+        pts, lm = np.unique(ids, return_inverse=True)
+        T_cw = np.array([geom.inv(k['T_wc']) for k in win])
+        T_cw, Xp, err, info = ba.bundle_adjust(T_cw, self.X[pts], kf, lm, uv, ur, self.K, self.b,
+                                                fixed=1, iters=s.ba_iters, huber_px=s.huber_px)
+        self.X[pts] = Xp
+        for k, T in zip(win, T_cw):
+            k['T_wc'] = geom.inv(T)
+        self.T = win[-1]['T_wc'].copy()
+        # drop tracks whose newest sighting does not fit any more
+        bad = pts[lm[(kf == len(win) - 1) & (err > s.ba_drop_px)]]
+        if len(bad):
+            keep = ~np.isin(self.tr_id, bad)
+            self.tr_id, self.tr_uv = self.tr_id[keep], self.tr_uv[keep]
+        self.ba_log.append(dict(frame=self.n, **info, dropped=int(len(bad)),
+                                rms_px=float(np.sqrt(np.mean(err ** 2)))))
 
     # ------------------------------------------------------------ per frame
     def track(self, prev, cur, pts):
@@ -189,49 +278,52 @@ class StereoVO:
              (p1[:, 0] < w) & (p1[:, 1] < h)
         return p1, ok
 
-    def pose(self, P, uv, guess):
+    def pose(self, P, uv, T_cw_guess):
+        """World points -> T_cw of this frame, and which points fit (reprojection within 2 x ransac_px)."""
         s = self.s
         if len(P) < s.min_inliers:
-            return None, 0
-        rv0, tv0 = cv2.Rodrigues(guess[:3, :3])[0], guess[:3, 3].reshape(3, 1)
+            return None, np.zeros(len(P), bool)
+        rv0, tv0 = cv2.Rodrigues(T_cw_guess[:3, :3])[0], T_cw_guess[:3, 3].reshape(3, 1)
         ok, rv, tv, inl = cv2.solvePnPRansac(P, uv, self.K, None, rv0.copy(), tv0.copy(), useExtrinsicGuess=True,
                                              iterationsCount=200, reprojectionError=s.ransac_px, confidence=.999,
                                              flags=cv2.SOLVEPNP_ITERATIVE)
         if not ok or inl is None or len(inl) < s.min_inliers:
-            return None, 0 if inl is None else len(inl)
+            return None, np.zeros(len(P), bool)
         inl = inl.ravel()
         rv, tv = cv2.solvePnPRefineLM(P[inl], uv[inl], self.K, None, rv, tv)
-        return geom.from_rvec(rv, tv), len(inl)          # kf -> cur (points in kf frame into cur camera)
+        proj = cv2.projectPoints(P, rv, tv, self.K, None)[0].reshape(-1, 2)
+        fit = np.linalg.norm(proj - uv, axis=1) < 2 * s.ransac_px
+        return geom.from_rvec(rv, tv), fit
 
     def process(self, L, R):
         """One rectified pair. Returns Frame (pose of this camera in the world)."""
         self.n += 1
-        if self.kf is None:
+        s = self.s
+        if not self.kfs:
             n = self.keyframe(L, R)
             self.prev = L
-            return Frame(self.T.copy(), n, n, True, n >= self.s.min_inliers, '' if n >= self.s.min_inliers else 'few points')
-        kf = self.kf
-        idx = np.flatnonzero(kf['alive'])
-        p1, ok = self.track(self.prev, L, kf['uv'][idx].astype(np.float32))
-        kf['alive'][idx[~ok]] = False
-        kf['uv'][idx[ok]] = p1[ok]
-        live = np.flatnonzero(kf['alive'])
-        T_cur_kf, n_in = self.pose(kf['pts3'][live].astype(np.float64), kf['uv'][live].astype(np.float64),
-                                   geom.inv(self.T_kf_cur))
-        note, ok_pose = '', True
-        if T_cur_kf is None:
-            ok_pose, note = False, f'pose lost ({len(live)} tracks, {n_in} inliers): kept the last pose'
+            return Frame(self.T.copy(), n, n, True, n >= s.min_inliers, '' if n >= s.min_inliers else 'few points')
+        ok_pose, note, n_in = True, '', 0
+        if len(self.tr_uv):
+            p1, ok = self.track(self.prev, L, self.tr_uv)
+            self.tr_id, self.tr_uv = self.tr_id[ok], p1[ok]
+        T_cw, fit = self.pose(self.X[self.tr_id], self.tr_uv.astype(np.float64), geom.inv(self.T))
+        if T_cw is None:
+            ok_pose, note = False, f'pose lost ({len(self.tr_id)} tracks): kept the last pose'
         else:
-            self.T_kf_cur = geom.inv(T_cur_kf)
-            self.T = kf['T_world'] @ self.T_kf_cur
+            self.T = geom.inv(T_cw)
+            n_in = int(fit.sum())
+            self.tr_id, self.tr_uv = self.tr_id[fit], self.tr_uv[fit]
         self.prev = L
-        n0 = len(kf['pts3'])
-        moved = np.median(np.linalg.norm(kf['uv'][live] - kf['uv0'][live], axis=1)) if len(live) else np.inf
-        weak = len(live) < max(self.s.kf_min, self.s.kf_keep * n0) or n_in < max(self.s.kf_min, self.s.kf_keep * n0)
-        new = not ok_pose or (weak and moved > self.s.kf_move_px) or n_in < self.s.min_inliers + 10
+        n0 = len(self.kf_ids)
+        live = len(self.tr_id)
+        j = np.searchsorted(self.kf_ids, self.tr_id)
+        moved = np.median(np.linalg.norm(self.tr_uv - self.kf_uv[j], axis=1)) if live else np.inf
+        weak = live < max(s.kf_min, s.kf_keep * n0)
+        new = not ok_pose or (weak and moved > s.kf_move_px) or n_in < s.min_inliers + 10
         if new:
             self.keyframe(L, R)
-        return Frame(self.T.copy(), n_in, len(live), new, ok_pose, note)
+        return Frame(self.T.copy(), n_in, live, new, ok_pose, note)
 
 
 def save_trajectory(path, rows, meta):

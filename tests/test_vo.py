@@ -7,7 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 import numpy as np
 from p6v import geom
-from p6v.vo import StereoVO
+from p6v import ba
+from p6v.vo import Settings, StereoVO
 
 K = np.array([[467.5, 0, 319.5], [0, 467.5, 199.5], [0, 0, 1.]])
 SIZE = (640, 400)
@@ -51,9 +52,9 @@ def look_down(x, y, z, yaw=0., tilt=0.):
 
 
 class VO(unittest.TestCase):
-    def run_path(self, poses):
+    def run_path(self, poses, **settings):
         plane, rng = Plane(), np.random.default_rng(1)
-        vo = StereoVO(K, B)
+        vo = StereoVO(K, B, Settings(**settings))
         T_rl = geom.make_T(np.eye(3), [-B, 0, 0])               # right camera sits +B along the left camera's x
         est, path = [], 0.0
         for k, T in enumerate(poses):
@@ -74,9 +75,26 @@ class VO(unittest.TestCase):
         n = 120
         poses = [look_down(.15 * np.sin(np.pi * k / n), .08 * k / n, .35 + .05 * np.sin(2 * np.pi * k / n),
                            yaw=.5 * k / n, tilt=.15 * np.sin(np.pi * k / n)) for k in range(n + 1)]
+        err0, rot0, _, _ = self.run_path(poses, ba_window=0)
         err, rot, path, vo = self.run_path(poses)
+        print(f'synthetic, no adjustment: end error {err0[-1] * 1000:.2f} mm, max {err0.max() * 1000:.2f} mm, '
+              f'rot max {rot0.max():.3f} deg; {len(vo.kfs)} keyframes, {len(vo.ba_log)} adjustments')
         print(f'synthetic: path {path * 1000:.0f} mm, end error {err[-1] * 1000:.2f} mm '
               f'({100 * err[-1] / path:.2f} %), max {err.max() * 1000:.2f} mm, rot max {rot.max():.3f} deg')
+        self.assertLess(err[-1] / path, .01)
+        self.assertLess(rot.max(), .5)
+
+    def test_long_sweep_with_keyframes(self):
+        """Sweeps across the bench and back (points leave the view, so keyframes and adjustments happen)."""
+        n = 160
+        poses = [look_down(.3 * np.sin(2 * np.pi * k / n), .1 * np.sin(np.pi * k / n), .3,
+                           yaw=.3 * np.sin(2 * np.pi * k / n), tilt=.1 * np.sin(2 * np.pi * k / n)) for k in range(n + 1)]
+        err0, rot0, _, vo0 = self.run_path(poses, ba_window=0)
+        err, rot, path, vo = self.run_path(poses)
+        print(f'sweep: path {path * 1000:.0f} mm, {len(vo.kfs)} keyframes, {len(vo.ba_log)} adjustments; end error '
+              f'{err0[-1] * 1000:.2f} mm without, {err[-1] * 1000:.2f} mm with ({100 * err[-1] / path:.2f} %); '
+              f'rot max {rot0.max():.3f} / {rot.max():.3f} deg')
+        self.assertGreater(len(vo.ba_log), 2)
         self.assertLess(err[-1] / path, .01)
         self.assertLess(rot.max(), .5)
 
@@ -85,6 +103,37 @@ class VO(unittest.TestCase):
         err, rot, _, _ = self.run_path(poses)
         self.assertLess(err.max(), .0005)
         self.assertLess(rot.max(), .05)
+
+
+class BundleAdjust(unittest.TestCase):
+    def test_recovers_poses_and_points(self):
+        rng = np.random.default_rng(3)
+        X = np.column_stack([rng.uniform(-.3, .3, 400), rng.uniform(-.2, .2, 400), rng.uniform(.4, 1.2, 400)])
+        T_wc = [geom.make_T(geom.rot_xyz(.02 * i, -.03 * i, .01 * i), [.03 * i, -.01 * i, .005 * i]) for i in range(6)]
+        T_cw = np.array([geom.inv(T) for T in T_wc])
+        kf, lm, uv, ur = [], [], [], []
+        for i, T in enumerate(T_cw):
+            Xc = (T[:3, :3] @ X.T).T + T[:3, 3]
+            u = K[0, 0] * Xc[:, 0] / Xc[:, 2] + K[0, 2]
+            v = K[1, 1] * Xc[:, 1] / Xc[:, 2] + K[1, 2]
+            r = K[0, 0] * (Xc[:, 0] - B) / Xc[:, 2] + K[0, 2]
+            seen = rng.random(len(X)) < .7
+            for j in np.flatnonzero(seen):
+                kf.append(i); lm.append(j)
+                uv.append([u[j], v[j]] + rng.normal(0, .3, 2))
+                ur.append(r[j] + rng.normal(0, .3) if rng.random() < .5 else np.nan)
+        uv, ur = np.array(uv), np.array(ur)
+        uv[::50] += 25                                                   # outliers: Huber keeps them small
+        T0 = T_cw.copy()
+        for i in range(1, 6):
+            T0[i] = ba.exp_left(rng.normal(0, [.01, .01, .01, .01, .01, .01])) @ T0[i]
+        X0 = X + rng.normal(0, .01, X.shape)
+        T1, X1, err, info = ba.bundle_adjust(T0, X0, np.array(kf), np.array(lm), uv, ur, K, B, fixed=1, iters=20)
+        self.assertLess(info['cost'], info['cost0'])
+        for Ta, Tb in zip(T1, T_cw):
+            self.assertLess(np.linalg.norm(geom.inv(Ta)[:3, 3] - geom.inv(Tb)[:3, 3]), .0015)
+            self.assertLess(np.degrees(geom.rotation_angle(Ta[:3, :3] @ Tb[:3, :3].T)), .05)
+        self.assertLess(np.median(np.linalg.norm(X1 - X, axis=1)), .002)
 
 
 if __name__ == '__main__':
