@@ -527,7 +527,10 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
    if it has gone, the fallback is the H723/H725 with a new pin map.
 3. ~~**Where is the V50A's connector** (which edge)?~~ **Decided 2026-12-15:** left edge of the stack
    (V50A battery pads to the right); J_ESC moves to the FC's left edge (section 5.3).
-4. **Remote ID module:** which one (and is it powered from 5 V)? Its connector assumes 5 V + UART.
+4. **Remote ID module:** none yet (Derek, 2026-12-15); needed only for D8 free flight (FAA, > 250 g),
+   or fly at a FRIA. Plan: a standalone FAA-accepted broadcast module with its own GPS (e.g. BlueMark
+   db120, Dronetag Beacon), 5 V powered, bought before D8: no firmware dependency. J_RID keeps 5 V, GND
+   and UART so an FC-fed module still fits; with a standalone one only 5 V/GND are used. Not blocking the schematic.
 5. **UBEC:** which one on hand, its current rating (≥ 1.5 A needed, 3 A preferred) and set voltage.
 6. **J_PWR:** JST-GH 4 (pluggable) or solder pads (more robust)? Solder pads are more usual on 30 mm FCs.
 7. **USB back-feed:** accept the P-FET back-feed when only USB is connected (3.1), or spend an
