@@ -10,7 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from p6v.station import request
-from p6v.vo_record import STILL_MOTION, Recorder, motion, read_frames
+from p6v.vo_record import STILL_MOTION, Recorder, motion, read_frames, read_settings
+from p6v.exposure import AutoExposure, ExposureLoop
 
 
 class Scene:
@@ -36,7 +37,41 @@ class Scene:
         pass
 
 
+class FakeControls:
+    """Applies a setting at once (as if v4l2-ctl returned) and remembers it."""
+
+    def __init__(self, rec_seq, done):
+        self.rec_seq, self.done, self.sent = rec_seq, done, []
+
+    def apply(self, s):
+        self.sent.append(s)
+        self.done(self.rec_seq(), (s['exposure'], s['analogue_gain']))
+
+    def close(self):
+        pass
+
+
 class VoRecord(unittest.TestCase):
+    def test_exposure_loop_logged_and_held_during_marks(self):
+        with tempfile.TemporaryDirectory() as d:
+            box = {}
+            ae = AutoExposure(target=200)               # the test scene (mean ~127) is 'too dark': settings keep moving
+            loop = ExposureLoop('/dev/null', ae, controls=FakeControls(lambda: box['rec'].seq, ae.sent))
+            rec = box['rec'] = Recorder(Scene(), d, scale=0.5, printer=lambda m: None, always=True, exposure=loop)
+            time.sleep(.3)
+            n_before = len(loop.controls.sent)
+            r = rec.capture(0, n=20)
+            n_during = len(loop.controls.sent) - n_before
+            time.sleep(.2)
+            rec.close()
+            self.assertTrue(r['still'], r)              # a frozen setting: the scene is still
+            self.assertEqual(n_during, 0)
+            self.assertGreater(len(loop.controls.sent), 2)
+            got = read_settings(d)
+            self.assertTrue(got)
+            sent = {(s['exposure'], s['analogue_gain']) for s in loop.controls.sent} | {(681, 100)}
+            self.assertTrue(set(got.values()) <= sent)
+
     def test_motion_measure(self):
         s = Scene()
         a, _, _ = s.read(); b, _, _ = s.read()

@@ -20,7 +20,8 @@ into the output folder itself (standalone use). Marks work whether or not frames
 Output folder (default ~/parol6/data/vo_<date>_<time>/), frames in <out>/<run>/ (or <out> with always=True):
     frames.bin       every frame pair while recording, raw 8-bit: left then right, each H x W (after --scale)
     frames.csv       seq (the recorder's frame counter, as in marks), t_wall (s, time.time), t_driver (s, camera driver clock), dropped_before (pairs the
-                     writer could not keep up with, normally 0)
+                     writer could not keep up with, normally 0), exposure and gain (the camera's exposure units and
+                     analogue_gain in effect for that frame, p6v/exposure.py; blank without an exposure loop)
     marks.jsonl      one line per mark: index, frame seq (the recording's frame at the still moment), the
                      frames used, motion, meta from the PC (pulses, phi, route, run, t)
     mark_NN_left.png / mark_NN_right.png   full-size pair at each mark (run subfolder if meta['run'] is set)
@@ -52,7 +53,7 @@ def motion(a, b):
 class Recorder:
     """Grab thread + writer thread + request handler. `source` has read() -> (left, right, t) and close()."""
 
-    def __init__(self, source, out_dir, scale=0.5, printer=print, settings=None, always=False):
+    def __init__(self, source, out_dir, scale=0.5, printer=print, settings=None, always=False, exposure=None):
         if not 0.1 <= scale <= 1.0:
             raise ValueError('scale must be in 0.1..1')
         self.source, self.out, self.scale, self.print = source, Path(out_dir), scale, printer
@@ -68,6 +69,8 @@ class Recorder:
         self.rec_dir = None                         # folder being written, None = not recording
         self.bin = self.csv_f = self.csv = None     # writer thread's files
         self.marks = open(self.out / 'marks.jsonl', 'a')
+        self.exposure = exposure                    # p6v.exposure.ExposureLoop or None
+        self.hold_exposure = False                  # a mark is being taken: settings frozen
         self.writer = threading.Thread(target=self._write, name='write', daemon=True)
         self.grabber = threading.Thread(target=self._grab, name='grab', daemon=True)
         self.writer.start()
@@ -95,6 +98,8 @@ class Recorder:
                         self.source.reopen()
                     except Exception:
                         pass
+                    if self.exposure is not None:
+                        self.exposure.restart()
                 continue
             t_drv = float(getattr(self.source, 't_driver', 0.0) or 0.0)
             if self.scale != 1.0:
@@ -105,13 +110,22 @@ class Recorder:
             with self.cond:
                 self.seq += 1
                 seq = self.seq
+            setting = ('', '')
+            if self.exposure is not None:
+                try:
+                    self.exposure.ae.hold = self.hold_exposure
+                    self.exposure.frame(seq, sl)
+                    setting = self.exposure.setting(seq)
+                except Exception as exc:
+                    self.error = f'exposure: {exc!r}'
+            with self.cond:
                 self.frame, self.small, self.error = (left, right, t), (sl, sr), None
                 self.cond.notify_all()
             if self.rec_dir is None:
                 pending_drop = 0
                 continue
             try:
-                self.q.put_nowait(('frame', seq, t, t_drv, pending_drop, sl, sr))
+                self.q.put_nowait(('frame', seq, t, t_drv, pending_drop, sl, sr, setting))
                 pending_drop = 0
             except queue.Full:
                 pending_drop += 1
@@ -130,14 +144,14 @@ class Recorder:
                 self.csv_f = open(d / 'frames.csv', 'a', newline='')
                 self.csv = csv.writer(self.csv_f)
                 if self.csv_f.tell() == 0:
-                    self.csv.writerow(['seq', 't_wall', 't_driver', 'dropped_before'])
+                    self.csv.writerow(['seq', 't_wall', 't_driver', 'dropped_before', 'exposure', 'gain'])
                 self.shape = None
                 continue
             if item[0] == 'close':
                 self._close_files()
                 item[1].set()
                 continue
-            _, seq, t, t_drv, drop, sl, sr = item
+            _, seq, t, t_drv, drop, sl, sr, setting = item
             if self.bin is None:
                 continue
             if self.shape is None:
@@ -146,7 +160,7 @@ class Recorder:
                 self.write_dir.joinpath('record.json').write_text(json.dumps(self.settings, indent=1))
             self.bin.write(np.ascontiguousarray(sl).tobytes())
             self.bin.write(np.ascontiguousarray(sr).tobytes())
-            self.csv.writerow([seq, f'{t:.6f}', f'{t_drv:.6f}', drop])
+            self.csv.writerow([seq, f'{t:.6f}', f'{t_drv:.6f}', drop, *setting])
             self.written += 1
             if self.written % 50 == 0:
                 self.bin.flush()
@@ -207,6 +221,8 @@ class Recorder:
         with self.cond:
             self.cond.notify_all()
         self.grabber.join(timeout=3)
+        if self.exposure is not None:
+            self.exposure.close()
         with self.rec_lock:
             if self.rec_dir is not None:
                 self._stop_locked()
@@ -218,8 +234,9 @@ class Recorder:
     # ------------------------------------------------------------ requests
     def summary(self):
         where = f'recording to {self.rec_dir}' if self.rec_dir is not None else 'idle (not writing)'
+        exp = f'; {self.exposure.text()}' if self.exposure is not None else ''
         return (f'{where}; {self.seq} frames seen, {self.written} written, {self.dropped} dropped, '
-                f'{self.scale:g} size, marks in {self.out}')
+                f'{self.scale:g} size, marks in {self.out}{exp}')
 
     def ping(self):
         seq, _, _ = self.next_frame(self.seq)
@@ -231,33 +248,44 @@ class Recorder:
         """Mark a still stop: the next n frames; ok if their frame-to-frame motion is below STILL_MOTION."""
         with self.lock:
             t0 = time.time()
-            seq, (left, right, t), (sl, _) = self.next_frame(self.seq)
-            first, moves, prev = seq, [], sl
-            full = (left, right)
-            for _ in range(max(1, n - 1)):
-                seq, _, (sl, _) = self.next_frame(seq)
-                moves.append(motion(prev, sl))
-                prev = sl
-            m = float(np.median(moves)) if moves else 0.0
-            still = m <= STILL_MOTION
-            out = run_dir(self.out, meta)
-            out.mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(out / f'mark_{index:02d}_left.png'), full[0])
-            cv2.imwrite(str(out / f'mark_{index:02d}_right.png'), full[1])
-            mid = (first + seq) // 2
-            rec = dict(index=index, frame=mid, frames=[first, seq], t_wall=t, motion=round(m, 3),
-                       motion_max=round(max(moves), 3) if moves else 0.0, still=still, meta=meta or {},
-                       created=time.strftime('%Y-%m-%d %H:%M:%S'), seconds=round(time.time() - t0, 2))
-            self.marks.write(json.dumps(rec) + '\n')
-            self.marks.flush()
-            text = (f'mark at frame {mid} ({first}..{seq}), motion {m:.2f} grey levels'
-                    + ('' if still else f' > {STILL_MOTION}: still moving'))
-            self.print(f'mark {index}: {text}')
-            res = dict(ok=still, index=index, frame=mid, still=still, motion=rec['motion'], text=text,
-                       file=str(self.out / 'marks.jsonl'), seconds=rec['seconds'])
-            if not still:
-                res['reason'] = text
-            return res
+            self.hold_exposure = True               # no setting change between the frames compared
+            try:
+                return self._capture(index, n, meta, t0)
+            finally:
+                self.hold_exposure = False
+
+    def _capture(self, index, n, meta, t0):
+        seq, (left, right, t), (sl, _) = self.next_frame(self.seq)
+        for _ in range(10):                     # a setting sent just before the hold: wait until it shows
+            if self.exposure is None or self.exposure.wait_settled(seq):
+                break
+            seq, (left, right, t), (sl, _) = self.next_frame(seq)
+        first, moves, prev = seq, [], sl
+        full = (left, right)
+        for _ in range(max(1, n - 1)):
+            seq, _, (sl, _) = self.next_frame(seq)
+            moves.append(motion(prev, sl))
+            prev = sl
+        m = float(np.median(moves)) if moves else 0.0
+        still = m <= STILL_MOTION
+        out = run_dir(self.out, meta)
+        out.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(out / f'mark_{index:02d}_left.png'), full[0])
+        cv2.imwrite(str(out / f'mark_{index:02d}_right.png'), full[1])
+        mid = (first + seq) // 2
+        rec = dict(index=index, frame=mid, frames=[first, seq], t_wall=t, motion=round(m, 3),
+                   motion_max=round(max(moves), 3) if moves else 0.0, still=still, meta=meta or {},
+                   created=time.strftime('%Y-%m-%d %H:%M:%S'), seconds=round(time.time() - t0, 2))
+        self.marks.write(json.dumps(rec) + '\n')
+        self.marks.flush()
+        text = (f'mark at frame {mid} ({first}..{seq}), motion {m:.2f} grey levels'
+                + ('' if still else f' > {STILL_MOTION}: still moving'))
+        self.print(f'mark {index}: {text}')
+        res = dict(ok=still, index=index, frame=mid, still=still, motion=rec['motion'], text=text,
+                   file=str(self.out / 'marks.jsonl'), seconds=rec['seconds'])
+        if not still:
+            res['reason'] = text
+        return res
 
     def handle(self, req):
         cmd = req.get('cmd')
@@ -294,3 +322,13 @@ def read_frames(folder, start=0, count=None):
                 return
             a = np.frombuffer(buf, np.uint8)
             yield int(row['seq']), float(row['t_wall']), a[:size].reshape(h, w), a[size:].reshape(h, w)
+
+
+def read_settings(folder):
+    """Exposure units and analogue gain per frame seq from frames.csv ({} for recordings without them)."""
+    out = {}
+    with open(Path(folder) / 'frames.csv', newline='') as f:
+        for row in csv.DictReader(f):
+            if row.get('exposure'):
+                out[int(row['seq'])] = (int(row['exposure']), int(row['gain']))
+    return out
