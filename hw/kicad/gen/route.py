@@ -16,6 +16,7 @@ Stages, critical first (FC_HARDWARE.md 5.2):
   C  everything else
 """
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -50,7 +51,10 @@ STAGES = {
 # Freerouting options: keep every track at its net-class width (no automatic neck-down into
 # fine-pitch pads, which made 0.075 mm tracks), keep copper 0.35 mm from the edge (rule is 0.3)
 FR_OPTS = ['--router.automatic_neckdown=false', '--router.copper_to_edge_clearance_um=350',
-           '--gui.enabled=false', '--router.autorouter.explore_fallback_strategies=false']
+           '--gui.enabled=false', '--router.autorouter.explore_fallback_strategies=false',
+           # The optimizer took 52 min for one pass on the full board and gained 1 connection.
+           # The .ses is written only at the end, so a timeout there lost the whole stage.
+           '--router.optimizer.enabled=false']
 
 
 def short(n):
@@ -146,8 +150,11 @@ def run(stage):
            f'--router.autorouter.max_passes={STAGES[stage]["passes"]}'] + FR_OPTS
     with open(log, 'w', encoding='utf-8') as f:
         try:
-            subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=STAGES[stage]['timeout'])
+            proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT)
+            proc.wait(timeout=STAGES[stage]['timeout'])
         except subprocess.TimeoutExpired:
+            # the CLI starts a child that outlives it: stop the whole tree of this process only
+            subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], capture_output=True)
             print(f'stage {stage}: freerouting stopped at the {STAGES[stage]["timeout"]} s cap')
     print(f'stage {stage}: {len(keep)} nets, freerouting {time.time() - t0:.0f} s, log {log.name}')
     if not ses.exists():
@@ -161,6 +168,7 @@ def run(stage):
     print(f'stage {stage}: tracks+vias {before} -> {len(board.GetTracks())}')
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     board.Save(str(PCB))
+    shutil.copy(PCB, WORK / f'after_{stage}.kicad_pcb')
     sys.path.insert(0, str(HERE))
     import rules
     rules.main()

@@ -241,8 +241,8 @@ def planes_and_keepouts(board, fps):
     plane(board, '3V3', pcbnew.In2_Cu)
     cu4 = [pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu]
     # IMU (5.2 rule 1): no vias in the keep-out, nothing on the bottom under it, no foreign track under the chip
-    keepout(board, 'IMU_KO_vias', cu4, _rect(-3.0, -2.5, 3.0, 2.5), tracks=False, vias=True)
-    keepout(board, 'IMU_KO_bottom', [pcbnew.B_Cu], _rect(-3.0, -2.5, 3.0, 2.5))
+    keepout(board, 'IMU_KO_vias', cu4, _rect(-2.2, -2.5, 2.2, 2.5), tracks=False, vias=True)
+    keepout(board, 'IMU_KO_bottom', [pcbnew.B_Cu], _rect(-2.2, -2.5, 2.2, 2.5))
     keepout(board, 'IMU_under_chip', [pcbnew.F_Cu], _rect(-0.85, -1.6, 0.85, 1.6))
     # BMP581: no vias or traces under the sensor (Bosch handling guide)
     b = fps['U7'].GetPosition()

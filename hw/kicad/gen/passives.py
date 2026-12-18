@@ -25,11 +25,13 @@ def rule(refs, anchor, side):
 
 # MCU: decoupling under its pins on the bottom; crystal caps by the crystal on top
 rule('C1 C2 C3 C4 C5 C6', ('rr', 'U1'), 'bot')
-rule('C7 C8 C9 C10 C11 FB1 C12 R1 TP1 R2 R3 R11 R12 C21 R21', ('pad', 'U1'), 'bot')
+rule('C7 C8 C9 C10 C11 FB1 C12 R1 TP1 R11 R12 C21 R21', ('pad', 'U1'), 'bot')
 rule('R28 R30 R32 R34', ('pad', 'U1'), 'bot')            # DShot 47R at the MCU
 rule('C13 C14', ('pad', 'Y1'), 'top')
 rule('D1', ('pos', 10.5, -11.0), 'top')
 rule('D2', ('pos', 10.5, -13.2), 'top')
+rule('R2', ('pad', 'D1'), 'top')                 # LED resistors beside their LEDs
+rule('R3', ('pad', 'D2'), 'top')
 # Power section, bottom rear right, under the J_PWR pads
 rule('U4', ('pos', 7.0, -24.5), 'bot')
 rule('L1 C19 R9 R10', ('pad', 'U4'), 'bot')
@@ -116,7 +118,7 @@ class Board:
             for sy in (-1, 1):
                 if PL.rect_circle(r, sx * PL.HOLE, sy * PL.HOLE, PL.RING):
                     return False
-        if PL.overlap(r, (-3.0, -2.5, 3.0, 2.5)):            # IMU keep-out, both sides
+        if PL.overlap(r, (-3.0, -2.5, 3.0, 2.5)):            # IMU clear zone, both sides (wider than pcb.py's no-via zone)
             return False
         for _, o in self.occ[side]:
             if x0 < o[2] + GAP and o[0] < x1 + GAP and y0 < o[3] + GAP and o[1] < y1 + GAP:

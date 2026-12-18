@@ -42,8 +42,8 @@ PB3,SYS_JTDO-SWO,SWO,flight,J_SWD,trace output
 PH0,RCC_OSC_IN,HSE_IN,flight,internal,8 MHz crystal (same frequency as the Nucleo ST-LINK MCO)
 PH1,RCC_OSC_OUT,HSE_OUT,flight,internal,
 PD14,TIM4_CH3,BUZZER,flight,J_BUZ,PWM into AO3400A low-side switch
-PE15,GPIO_Output,LED_STATUS,flight,internal,green
-PB2,GPIO_Output,LED_WARN,flight,internal,red
+PB15,GPIO_Output,LED_STATUS,flight,internal,green; PB15 (right side) so it escapes away from the IMU (layout 2026-12-16; was PE15)
+PA10,GPIO_Output,LED_WARN,flight,internal,red; PA10 (right side) for the same reason (was PB2)
 PB6,USART1_TX,RID_TX,flight,J_RID,Remote ID module MAVLink OpenDroneID 57600
 PB7,USART1_RX,RID_RX,flight,J_RID,
 PD5,USART2_TX,JET_TX,vision,J_JET,Jetson MAVLink 921600 8N1 with RTS/CTS

@@ -5197,15 +5197,9 @@
 			)
 		)
 	)
-	(label "LED_WARN"
-		(at 93.98 104.14 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "29e5dad7-c067-16fa-d771-dff9cf093cf3")
+	(no_connect
+		(at 93.98 104.14)
+		(uuid "99de1fe3-2a03-109e-dc58-f6e7ff9c0683")
 	)
 	(global_label "IMU_INT_GYRO"
 		(shape bidirectional)
@@ -5347,15 +5341,9 @@
 			)
 		)
 	)
-	(label "LED_STATUS"
-		(at 48.26 116.84 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "6030c24d-3820-e13f-2fd2-42601dcf83df")
+	(no_connect
+		(at 48.26 116.84)
+		(uuid "a2afc32f-43e4-8dc3-5424-4748e3c8e473")
 	)
 	(no_connect
 		(at 93.98 124.46)
@@ -5449,9 +5437,15 @@
 		(at 93.98 134.62)
 		(uuid "1a4d6f91-6f11-92dd-7b6f-7213b27dba0b")
 	)
-	(no_connect
-		(at 93.98 137.16)
-		(uuid "ac5c779e-ab43-4e0a-0a09-16408933e36f")
+	(label "LED_STATUS"
+		(at 93.98 137.16 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "6c10c4ff-6451-dcc5-b499-7140d3ed065c")
 	)
 	(global_label "SYNC_TX"
 		(shape bidirectional)
@@ -5725,9 +5719,15 @@
 			)
 		)
 	)
-	(no_connect
-		(at 93.98 81.28)
-		(uuid "37115270-cf37-0417-24c3-1f9f763bd00c")
+	(label "LED_WARN"
+		(at 93.98 81.28 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "664b97e3-0412-4a0d-751d-5c22292ca384")
 	)
 	(global_label "USB_DM"
 		(shape bidirectional)

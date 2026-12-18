@@ -104,7 +104,6 @@ python tools/pinmap.py --md
 | PE13 | 43 | TIM1_CH3 | AF1 | DSHOT_M2 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH3; M2 rear-left |
 | PE14 | 44 | TIM1_CH4 | AF1 | DSHOT_M3 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH4; M3 front-left |
 | PE9 | 39 | TIM1_CH1 | AF1 | DSHOT_M0 | flight | J_ESC | bidir DShot600; DMA request TIM1_CH1; M0 front-right |
-| PA0 | 22 | TIM5_CH1 | AF2 | GPS_PPS | flight | pad | input capture on 32-bit TIM5 (1 MHz system timebase) |
 | PB8 | 95 | I2C1_SCL | AF4 | MAG_SCL | flight | J_GPS | compass on GPS mast; 400 kHz; 2.2k pull-ups on board |
 | PB9 | 96 | I2C1_SDA | AF4 | MAG_SDA | flight | J_GPS |  |
 | PD0 | 81 | UART4_RX | AF8 | GPS_RX | flight | J_GPS | GPS TX to FC RX |
@@ -119,10 +118,11 @@ python tools/pinmap.py --md
 | PA11 | 70 | USB_OTG_FS_DM | AF10 | USB_DM | flight | J_USB | USB-C device; DFU via BOOT0 button |
 | PA12 | 71 | USB_OTG_FS_DP | AF10 | USB_DP | flight | J_USB |  |
 | PA9 | 68 | GPIO_Input |  | USB_VBUS | flight | J_USB | VBUS via 22k/33k divider (5.25 V -> 3.15 V) so the pin stays in range when the MCU is unpowered |
+| PA10 | 69 | GPIO_Output |  | LED_WARN | flight | internal | red; PA10 (right side) for the same reason (was PB2) |
 | PA5 | 29 | SPI1_SCK | AF5 | IMU_SCK | flight | internal | BMI088 SPI1; kernel PLL1Q 120 MHz /16 = 7.5 MHz |
 | PA6 | 30 | SPI1_MISO | AF5 | IMU_MISO | flight | internal | BMI088 SDO1+SDO2 tied |
 | PB12 | 51 | GPIO_Output |  | IMU_CS_ACC | flight | internal | BMI088 CSB1; idle high; pulse once after power-up to select SPI |
-| PB2 | 36 | GPIO_Output |  | LED_WARN | flight | internal | red |
+| PB15 | 54 | GPIO_Output |  | LED_STATUS | flight | internal | green; PB15 (right side) so it escapes away from the IMU (layout 2026-12-16; was PE15) |
 | PC10 | 78 | SDMMC1_D2 | AF12 | SD_D2 | flight | internal |  |
 | PC11 | 79 | SDMMC1_D3 | AF12 | SD_D3 | flight | internal |  |
 | PC12 | 80 | SDMMC1_CK | AF12 | SD_CK | flight | internal | kernel PLL1Q 120 MHz; run at 50 MHz max (25 MHz first) |
@@ -133,7 +133,6 @@ python tools/pinmap.py --md
 | PD15 | 62 | GPIO_Input |  | SD_DETECT | flight | internal | card-detect switch; pull-up |
 | PD2 | 83 | SDMMC1_CMD | AF12 | SD_CMD | flight | internal |  |
 | PD7 | 88 | SPI1_MOSI | AF5 | IMU_MOSI | flight | internal | BMI088 SDA |
-| PE15 | 45 | GPIO_Output |  | LED_STATUS | flight | internal | green |
 | PE2 | 1 | SPI4_SCK | AF5 | BARO_SCK | flight | internal | BMP581 SPI4; kernel PCLK2 120 MHz /16 = 7.5 MHz |
 | PE3 | 2 | GPXTI3 |  | BARO_INT | flight | internal | BMP581 INT data-ready |
 | PE4 | 3 | GPIO_Output |  | BARO_CS | flight | internal | BMP581 CSB; idle high |
@@ -143,6 +142,7 @@ python tools/pinmap.py --md
 | PE8 | 38 | GPXTI8 |  | IMU_INT_ACC | flight | internal | BMI088 INT1 accel data-ready |
 | PH0 | 12 | RCC_OSC_IN |  | HSE_IN | flight | internal | 8 MHz crystal (same frequency as the Nucleo ST-LINK MCO) |
 | PH1 | 13 | RCC_OSC_OUT |  | HSE_OUT | flight | internal |  |
+| PA0 | 22 | TIM5_CH1 | AF2 | GPS_PPS | flight | pad | input capture on 32-bit TIM5 (1 MHz system timebase) |
 | PE1 | 98 | UART8_TX | AF8 | ESC_TLM_TX | flight | testpad | unused by ESCs; test pad only (CubeMX async mode needs a TX pin) |
 | PD3 | 84 | USART2_CTS | AF7 | JET_CTS | vision | J_JET |  |
 | PD4 | 85 | USART2_RTS | AF7 | JET_RTS | vision | J_JET |  |
@@ -427,7 +427,8 @@ Notes:
 ### 5.2 Rules
 
 1. **IMU** (BMI088) at the centre of the hole square (= board centre), its axes along the board's X (forward) and Y, on
-   the top side. Keep-out around it (5 x 6 mm) with no vias, no traces on L1 or L4 under it; stitched
+   the top side. Keep-out around it (4.4 x 5 mm: 0.7 mm past the package beside its pad rows, 0.25 mm past its ends) with no vias
+   and no L4 traces, and no L1 traces under the package; stitched
    GND ring. Its LDO directly next to it with 1 µF + 100 nF at the pins.
 2. **Buck** (inductor and switch node) on the bottom, in the rear-right corner under the J_PWR pads, at least 10 mm
    from the IMU. Small switch-node copper; input cap loop as tight as the footprint allows.
@@ -479,7 +480,7 @@ Notes:
 | Right, between the grommets | microSD only (bottom side, card out of the right edge) | The TF-01A's two locating holes go through the board about 4 mm in from its edge, where a top-side edge connector would sit, so this edge holds nothing else (found in layout 2026-12-16) |
 | Bottom side | buzzer pads | Buzzer taped under the stack |
 
-Layout: `hw/kicad/gen/pcb.py` builds `fc_rev_a.kicad_pcb` from the netlist with this placement (major parts from `placement.py`, small parts next to the pins they serve by `passives.py`), planes, keep-outs and JLCPCB rules (`rules.py`).
+Layout: `hw/kicad/gen/pcb.py` builds `fc_rev_a.kicad_pcb` from the netlist with this placement (major parts from `placement.py`, small parts next to the pins they serve by `passives.py`), planes, keep-outs and JLCPCB rules (`rules.py`). Routing is staged Freerouting (`route.py`), ground pours and stitching (`finish.py`), then `ripup.py`, a local rip-up router for the connections Freerouting leaves open. Freerouting gives a different result each run, so the routed board file is the master: do not regenerate it to make a small change.
 
 The exact position along each edge is set in layout.
 
