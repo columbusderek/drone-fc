@@ -39,14 +39,13 @@ NAMES = {'J5': 'ESC', 'J6': 'GPS', 'J7': 'RC', 'J8': 'RID', 'J9': 'JETSON', 'J10
          'SW1': 'RESET', 'SW2': 'BOOT', 'TP6': 'SCK', 'TP7': 'MISO', 'TP8': 'MOSI', 'TP9': 'CSA', 'TP10': 'CSG',
          'TP11': 'ITG', 'TP12': 'ITA', 'TP13': '3V3I', 'TP14': 'GND', 'TP1': 'TLMTX'}
 # KiCad zero orientation -> JLCPCB's, per LCSC number: JLCPCB keeps one orientation per part, not per footprint.
-# From community tables (JLCKicadTools, Fabrication Toolkit); U2 and the BMP581 from the makers' tape drawings
-# (pin 1 in quadrant 2). All still to be checked by eye in JLCPCB's preview before ordering.
+# Checked part by part against pin 1 in JLCPCB's placement preview, both sides, 2026-12-18 (the community tables were
+# wrong for 9 connectors, the five USBLC6, U2 and U6). A new or swapped LCSC number has to be checked there again.
 ROTATION = {'C730183': 270,                                                     # U1 LQFP-100
-            'C3662789': 270, 'C5362283': 270, 'C194919': 90,                     # U2 eFuse, U7 BMP581, U6 BMI088
-            'C7519': 180, 'C141836': 180, 'C2862740': 180, 'C55266': 180,       # SOT-23-6 and SOT-23-5
-            'C20917': 180, 'C47546': 180,                                       # SOT-23
-            'C160407': 180, 'C133065': 180, 'C189895': 180, 'C2683602': 180, 'C54582897': 180,       # JST SH, GH
-            'C165948': 180}                                                     # USB-C
+            'C5362283': 270, 'C194919': 270,                                    # U7 BMP581, U6 BMI088 (U2 eFuse is 0)
+            'C7519': 270, 'C91145': 270,                                        # USBLC6 (turned 90 from the other SOT-23-6), J4 microSD
+            'C141836': 180, 'C2862740': 180, 'C55266': 180,                     # SOT-23-5 and TPS2553
+            'C20917': 180, 'C47546': 180}                                       # SOT-23; JST SH, GH and USB-C are 0
 
 
 # ------------------------------------------------------------------ part info
