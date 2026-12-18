@@ -6,3 +6,6 @@ hw/st/
 
 # routing scratch (Freerouting input/output, stage snapshots)
 hw/kicad/route/
+
+# loose copies of the files in fab/fc_rev_a_gerbers.zip
+hw/kicad/fab/gerber/

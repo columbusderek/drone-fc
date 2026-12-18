@@ -190,8 +190,9 @@ def write_sheet(sname, plist, net_sheets, root_uuid, s_uuid):
         used_libs[p['lib_id']] = p['sym']
         is_flag = p['lib_id'].startswith('power:')
         dnp = 'yes' if p['fields'].get('DNP') else 'no'
+        no_part = p['prefix'] in ('TP', 'H') or 'Tag-Connect' in p['footprint']      # pads or holes only
         sym = ['symbol', ['lib_id', Q(p['lib_id'])], ['at', f(X), f(Y), str(rot)], ['unit', '1'],
-               ['exclude_from_sim', 'no'], ['in_bom', 'no' if is_flag else 'yes'], ['on_board', 'yes'],
+               ['exclude_from_sim', 'no'], ['in_bom', 'no' if is_flag or no_part else 'yes'], ['on_board', 'yes'],
                ['dnp', dnp], ['uuid', uid('sym', p['ref'])],
                ['property', Q('Reference'), Q(p['ref']), ['at', f(X), f(Y + y1 - 2.0), '0'], font(hide=is_flag)],
                ['property', Q('Value'), Q(p['value']), ['at', f(X), f(Y + y2 + 2.0), '0'], font()],

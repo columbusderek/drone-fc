@@ -5,6 +5,7 @@ Run with KiCad's Python (it has pcbnew):
 after exporting the netlist (hw/kicad/fc_rev_a.net). Coordinates follow placement.py: mm, origin at
 the board centre, X right, Y forward; KiCad's Y points down, so ky = CY - y.
 """
+import math
 import sys
 from pathlib import Path
 
@@ -219,7 +220,7 @@ def plane(board, netname, layer, priority=0):
     return z
 
 
-def keepout(board, name, layers, pts, tracks=True, vias=True):
+def keepout(board, name, layers, pts, tracks=True, vias=True, fills=False):
     z = pcbnew.ZONE(board)
     z.SetIsRuleArea(True)
     z.SetZoneName(name)
@@ -231,12 +232,28 @@ def keepout(board, name, layers, pts, tracks=True, vias=True):
     z.SetDoNotAllowVias(vias)
     z.SetDoNotAllowPads(False)
     z.SetDoNotAllowFootprints(False)
-    z.SetDoNotAllowZoneFills(False)
+    z.SetDoNotAllowZoneFills(fills)
     _poly(z, pts)
     board.Add(z)
 
 
+def holes():
+    return [V(sx * PL.HOLE, sy * PL.HOLE) for sx in (-1, 1) for sy in (-1, 1)]
+
+
+def grommet_rings(board):
+    """5.1: no pour under the grommet flanges (ripup.py keeps tracks and vias out, CHASSIS excepted)."""
+    if any(z.GetZoneName() == 'GROMMET' for z in board.Zones()):
+        return
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            pts = [((sx * PL.HOLE) + PL.RING / math.cos(math.pi / 32) * math.cos(math.pi * k / 16),
+                    (sy * PL.HOLE) + PL.RING / math.cos(math.pi / 32) * math.sin(math.pi * k / 16)) for k in range(32)]
+            keepout(board, 'GROMMET', [pcbnew.F_Cu, pcbnew.B_Cu], pts, tracks=False, vias=False, fills=True)
+
+
 def planes_and_keepouts(board, fps):
+    grommet_rings(board)
     plane(board, 'GND', pcbnew.In1_Cu)
     plane(board, '3V3', pcbnew.In2_Cu)
     cu4 = [pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu]

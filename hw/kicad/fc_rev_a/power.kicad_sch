@@ -3522,7 +3522,7 @@
 		(at 27.94 35.56 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "996a089b-26fe-8d29-9482-b5904d9ba131")
@@ -3587,7 +3587,7 @@
 		(at 35.56 35.56 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "ad2a5d0c-a79a-1ad4-3bbd-6ddb23883684")
@@ -3945,6 +3945,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C45783"
+			(at 104.14 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "a4c07718-b67b-fae7-c35b-8af2ffbd79d8")
 		)
@@ -4035,6 +4044,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C1525"
+			(at 137.16 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "ba0a6388-0726-d378-4ae8-b5ab50739a80")
 		)
@@ -4117,6 +4135,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 172.72 43.18 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C2869734"
 			(at 172.72 43.18 0)
 			(effects
 				(font
@@ -4277,6 +4304,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 215.9 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C25744"
 			(at 215.9 35.56 0)
 			(effects
 				(font
@@ -4819,6 +4855,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C25905"
+			(at 302.26 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "dd665923-8202-e425-04e8-93a1dff7366b")
 		)
@@ -4901,6 +4946,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 335.28 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C25905"
 			(at 335.28 35.56 0)
 			(effects
 				(font
@@ -5297,6 +5351,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C25768"
+			(at 444.5 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "48bc78df-7e2e-57f2-865c-2e9960e882d7")
 		)
@@ -5379,6 +5442,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 490.22 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C25779"
 			(at 490.22 35.56 0)
 			(effects
 				(font
@@ -5489,6 +5561,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C96123"
+			(at 528.32 35.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "31308c76-96dc-674e-97c7-f366d0d9b48c")
 		)
@@ -5583,6 +5664,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 45.72 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C1525"
 			(at 45.72 96.52 0)
 			(effects
 				(font
@@ -5855,6 +5945,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C19702"
+			(at 132.08 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "5a6f3c6c-dc71-3e7d-62ae-b0c6ed8bac85")
 		)
@@ -6056,6 +6155,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C25741"
+			(at 200.66 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "f1222f08-ce16-06d1-253f-7d96e7a937cf")
 		)
@@ -6146,6 +6254,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C43473"
+			(at 236.22 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "fb9dee00-d525-7788-80eb-3c94efcdb72c")
 		)
@@ -6228,6 +6345,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 271.78 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C45783"
 			(at 271.78 96.52 0)
 			(effects
 				(font
@@ -6794,6 +6920,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C25744"
+			(at 416.56 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "dd6b9c72-40cf-dbd0-415e-81696e988f71")
 		)
@@ -6896,6 +7031,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C25744"
+			(at 462.28 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "5b47d83b-0139-0748-cdd0-b39bed51f068")
 		)
@@ -6990,6 +7134,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 500.38 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C15195"
 			(at 500.38 96.52 0)
 			(effects
 				(font
@@ -7212,6 +7365,15 @@
 				(hide yes)
 			)
 		)
+		(property "LCSC" "C25076"
+			(at 43.18 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "e6daf5ee-f554-889a-059e-669bb24b7c9b")
 		)
@@ -7294,6 +7456,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 76.2 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C25741"
 			(at 76.2 134.62 0)
 			(effects
 				(font
@@ -7453,7 +7624,7 @@
 		(at 134.62 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "7e99f476-3e83-c46f-2eb9-dba06d89fdc2")
@@ -7530,7 +7701,7 @@
 		(at 142.24 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "180d8676-cc0f-8675-ff1d-0bb8a76bc3a5")
@@ -7595,7 +7766,7 @@
 		(at 149.86 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "e99a66ca-86e0-efaa-5a1f-951f8739ab56")
@@ -7660,7 +7831,7 @@
 		(at 157.48 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "2bf25a8f-bb1c-bb62-ac12-de368e8e40b3")
@@ -7725,7 +7896,7 @@
 		(at 165.1 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "6f510aab-6a24-debf-026c-e948c7b3f610")
@@ -7790,7 +7961,7 @@
 		(at 172.72 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "cc044f1a-3652-7f51-d74c-05eb6d34dea9")
@@ -7885,6 +8056,15 @@
 			)
 		)
 		(property "Datasheet" ""
+			(at 195.58 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC" "C17168"
 			(at 195.58 134.62 0)
 			(effects
 				(font

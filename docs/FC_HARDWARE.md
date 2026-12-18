@@ -413,12 +413,13 @@ Notes:
   which checks every part against the edge, chamfers, grommet rings and the other parts.
 - Holes **4.0 mm drilled for standard M3 soft grommets**
   (decided 2026-12-15: the M3 grommets supplied with the V50A, 3 mm bore, 4 mm waist measured by
-  Derek, so the same grommets fit both boards). 7 mm copper-free ring around each hole for the grommet flange.
+  Derek, so the same grommets fit both boards). 7 mm ring around each hole for the grommet flange, free of copper on both
+  outer layers (except the hole's own chassis connection); the inner layers run through.
 - Corner chamfers 3 mm. Arrow on the silkscreen pointing forward.
 - 4 layers, 1.6 mm, 1 oz outer / 0.5 oz inner, JLCPCB standard stack-up (JLC04161H-7628):
   - L1: parts, signals.
   - L2: **solid GND, no splits, no traces.**
-  - L3: 5V_MAIN and 3V3 pours, a few slow signals.
+  - L3: signals with a 3V3 pour around them (5 V runs as 0.5 mm tracks).
   - L4: signals, power parts on the bottom.
 - Two-sided assembly: top = MCU, IMU and its LDO, baro, crystal, LEDs, buttons, all connectors except
   J_ESC; bottom = J_ESC, power section (TVS, ideal diode, buck, inductor), microSD, ESD diodes. This keeps the buck on the other
@@ -455,7 +456,20 @@ Notes:
     through the frame carbon).
 11. **Baro** away from the airflow under the props and from lit LEDs (BMP581 is light-sensitive);
     open-cell foam over it in the build.
-12. Silkscreen: every connector's pin 1 and signal names, the board name/rev, and the forward arrow.
+12. Silkscreen: every connector's name and pin 1, the board name/rev, and the forward arrow. Signal names do
+    not fit beside the connectors at JLCPCB's 0.8 mm minimum text (tried 2026-12-17), so use this table. Pin 1
+    is marked "1" at J_ESC, J_JET and J_SYNC, and by the outline's longer corner tick (square pad on J3) elsewhere:
+
+    | Board label | Pins, from pin 1 |
+    |---|---|
+    | ESC (J5) | GND, VBAT, M1, M2, M3, M4, current, telemetry |
+    | GPS (J6) | 5V, GPS_TX, GPS_RX, MAG_SCL, MAG_SDA, GND |
+    | RC (J7) | 5V, GND, iBUS, SENS |
+    | RID (J8) | 5V, GND, RID_TX, RID_RX |
+    | JETSON (J9) | GND, JET_TX, JET_RX, JET_CTS, JET_RTS, GND |
+    | SYNC (J10) | 5V, 3V3, GND, SYNC_TX, SYNC_RX, SYNC_SCL, SYNC_SDA, CAM_FSYNC, SYNC_GPIO1, SYNC_GPIO2 |
+    | VJET (J11) | 12 V, GND |
+    | J3 (IMU header, not fitted) | 3V3, GND, SCK, MISO, MOSI, CS_ACC, CS_GYRO, INT_GYRO, INT_ACC |
 13. **IMU bring-up safeguards (rev A only).** There is no separate IMU test board: the Grove BMI088
     on the Nucleo proves the driver logic, noise and estimator (IMU_TEST_RIG.md), and the SPI +
     data-ready path is first tested on rev A. So rev A carries:
@@ -480,7 +494,9 @@ Notes:
 | Right, between the grommets | microSD only (bottom side, card out of the right edge) | The TF-01A's two locating holes go through the board about 4 mm in from its edge, where a top-side edge connector would sit, so this edge holds nothing else (found in layout 2026-12-16) |
 | Bottom side | buzzer pads | Buzzer taped under the stack |
 
-Layout: `hw/kicad/gen/pcb.py` builds `fc_rev_a.kicad_pcb` from the netlist with this placement (major parts from `placement.py`, small parts next to the pins they serve by `passives.py`), planes, keep-outs and JLCPCB rules (`rules.py`). Routing is staged Freerouting (`route.py`), ground pours and stitching (`finish.py`), then `ripup.py`, a local rip-up router for the connections Freerouting leaves open. Freerouting gives a different result each run, so the routed board file is the master: do not regenerate it to make a small change.
+Layout: `hw/kicad/gen/pcb.py` builds `fc_rev_a.kicad_pcb` from the netlist with this placement (major parts from `placement.py`, small parts next to the pins they serve by `passives.py`), planes, keep-outs and JLCPCB rules (`rules.py`). Routing is staged Freerouting (`route.py`), ground pours and stitching (`finish.py`), then `ripup.py`, a local rip-up router for the connections Freerouting leaves open. Freerouting gives a different result each run, so the routed board file is the master: do not regenerate it to make a small change. `ripup.py` also keeps via holes out of every pad that is soldered, so no filled vias are needed.
+
+Manufacturing files: `fab.py` adds part numbers and labels and writes `hw/kicad/fab/` (Gerber and drill zip, BOM, CPL, assembly drawings); it stops if DRC finds an error or an open connection. `check_fab.py` compares those files with the board and netlist, `check_route.py` checks line lengths and `check_supply.py` the 3V3 track resistance. Part rotations in the CPL come from community tables and must be checked in JLCPCB's preview before ordering, and the TF-01A footprint's lower-right shell pad against a real socket.
 
 The exact position along each edge is set in layout.
 

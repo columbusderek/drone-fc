@@ -99,6 +99,28 @@ def pts(chain):
                                                   for i in range(chain.PointCount())])
 
 
+def in_solder_pad(p):
+    """Surface pads that get paste, plus the SWD pogo pads; not the test and wire pads."""
+    return p.GetDrillSize().x == 0 and not p.GetParentFootprint().GetReference().startswith('TP')
+
+
+def vias_in_pads(board):
+    pads = [p for f in board.GetFootprints() for p in f.Pads() if in_solder_pad(p)]
+    out = []
+    for t in board.GetTracks():
+        if t.GetClass() == 'PCB_VIA':
+            c = t.GetPosition()
+            for p in pads:
+                l = pcbnew.F_Cu if p.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu
+                if p.GetEffectiveShape(l).Collide(pcbnew.SEG(c, c), t.GetDrillValue() // 2 + NM(0.09)):
+                    out.append((t, f'{p.GetParentFootprint().GetReference()}.{p.GetNumber()}'))
+                    break
+    return out
+
+
+WIDTH = {'Power': 0.5, 'HV': 0.25, 'USB': 0.2, 'Plane': 0.2}
+
+
 def export(board, path):
     prot = set(R.STAGES['A']['nets'])
     out, clr = [], {}
@@ -112,7 +134,7 @@ def export(board, path):
             continue
         plane = name in ('GND', '3V3')
         s = R.short(name) or 'none'
-        out.append(f"N {c} {s.replace(' ', '_')} {clr[c]} {0.2 if plane or s.startswith('USB_D') else 0.15} {int(s in prot)} {int(name == 'GND')} {int(plane)}")
+        out.append(f"N {c} {s.replace(' ', '_')} {clr[c]} {WIDTH.get(n.GetNetClassName().split(',')[0], 0.15)} {int(s in prot)} {int(name == 'GND')} {int(plane)}")
     if 0 in clr and not any(x.startswith('N 0 ') for x in out):
         out.append('N 0 none 0.15 0.15 1 0 0')
     for p in pads:
@@ -126,7 +148,7 @@ def export(board, path):
             hole = (MM(s.A.x), MM(s.A.y), MM(s.B.x), MM(s.B.y), MM(h.GetWidth()) / 2)
         if ps.OutlineCount() == 0:
             continue
-        out.append(f"P {p.GetNetCode()} {mask} {MM(c.x)} {MM(c.y)} {' '.join(map(str, hole))} {pts(ps.Outline(0))}")
+        out.append(f"P {p.GetNetCode()} {mask} {int(in_solder_pad(p))} {MM(c.x)} {MM(c.y)} {' '.join(map(str, hole))} {pts(ps.Outline(0))}")
     for i, t in enumerate(tracks):
         a, b = t.GetStart(), t.GetEnd()
         via = t.GetClass() == 'PCB_VIA'
@@ -143,6 +165,8 @@ def export(board, path):
                     ps = z.GetFilledPolysList(l)
                     for k in range(ps.OutlineCount()):
                         out.append(f'Z {z.GetNetCode()} {i} {pts(ps.Outline(k))}')
+    for c in P.holes():
+        out.append(f"R {MM(c.x)} {MM(c.y)} {P.PL.RING} {board.FindNet('/Power/CHASSIS').GetNetCode()}")
     o = pcbnew.SHAPE_POLY_SET()
     board.GetBoardPolygonOutlines(o, False)
     out.append(f'E {pts(o.Outline(0))}')
@@ -197,6 +221,18 @@ def main():
         thin_usb = 'USB_D' in t.GetNetname() and t.GetClass() == 'PCB_TRACK' and t.GetWidth() < NM(0.19)
         if R.short(t.GetNetname()) in strip or thin_usb:
             board.Delete(t)
+    P.grommet_rings(board)
+    n = 0
+    for t in list(board.GetTracks()):              # old tracks inside the rings
+        if t.GetNetname() != '/Power/CHASSIS' and any(
+                t.IsOnLayer(l) and t.GetEffectiveShape(l).Collide(pcbnew.SEG(c, c), NM(P.PL.RING)) for c in P.holes() for l in (pcbnew.F_Cu, pcbnew.B_Cu)):
+            board.Delete(t)
+            n += 1
+    print('tracks and vias cleared from the grommet rings:', n)
+    vip = vias_in_pads(board)
+    print('vias in solder pads removed:', len(vip), dict(Counter(R.short(t.GetNetname()) for t, _ in vip)))
+    for t, _ in vip:
+        board.Delete(t)
     if '--imu-fan' in sys.argv:
         imu_fan(board)
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
@@ -219,6 +255,7 @@ def main():
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     board.Save(str(PCB))
     report(drc())
+    print('vias in solder pads:', [n for _, n in vias_in_pads(pcbnew.LoadBoard(str(PCB)))] or 'none')
 
 
 if __name__ == '__main__':

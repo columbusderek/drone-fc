@@ -56,12 +56,13 @@ static bool polyTouch(const Poly& a, const Box& ba, const Poly& b, const Box& bb
   return false; }
 
 struct Net { string name; double clr = .15, w = .15; bool prot = false, gnd = false, plane = false; };
-struct Pad { int net, mask; Poly q; Box b; P h1, h2; double hr; P c; };
+struct Pad { int net, mask; bool solder; Poly q; Box b; P h1, h2; double hr; P c; };
 struct Wire { int id, net, layer; P a, b; double w, drill; };   // layer -1: via, w = diameter
 struct Area { int mask; bool novia; Poly q; };
+struct Ring { P c; double r; int exempt; };                      // grommet ring: no copper but the exempt net's
 struct Zone { int net, layer; Poly q; Box b; vector<int> cell; set<int> pad; };
-static map<int, Net> nets; static vector<Pad> pads; static vector<Area> areas; static vector<Zone> zones; static Poly edge;
-const double G = .05, VD = .6, VH = .3, EPS = .003;
+static map<int, Net> nets; static vector<Pad> pads; static vector<Area> areas; static vector<Ring> rings; static vector<Zone> zones; static Poly edge;
+const double G = .05, VD = .5, VH = .3, EPS = .003;
 // the outer GND pours between the MCU, IMU and SD socket are too broken up to rely on (they change
 // shape at every refill): GND there needs a track or via. In2's 3V3 pour only near the IMU.
 static bool noPour(P p, int layer) {
@@ -114,12 +115,18 @@ static void buildGrid(int net, const vector<Wire>& ws, const map<int, double>& r
   const Net& n = nets[net]; double hw = n.w / 2, vr = VD / 2;
   for (int l = 0; l < 3; l++) { hard[l] = areaHard[l]; soft[l].assign(N, 0); }
   hardV = areaVia; softV.assign(N, 0);
+  for (auto& r : rings) if (r.exempt != net) cells(segBox(r.c, r.c), r.r + vr + .01, [&](int c, P q) {
+    double d = hypot(q.x - r.c.x, q.y - r.c.y) - r.r;
+    if (d < vr + EPS) hardV[c] = 1;
+    if (d < hw + EPS) hard[0][c] = hard[2][c] = 1; });                   // outer layers only
   for (auto& p : pads) {
     bool same = p.net == net && net > 0;
     if (p.hr > 0) cells(segBox(p.h1, p.h2), p.hr + .7, [&](int c, P q) {
       double d = dps(q, p.h1, p.h2) - p.hr;
       if (d < VH / 2 + .25 + EPS) hardV[c] = 1;
       if (!same) { if (d < hw + .25 + EPS) for (auto& h : hard) h[c] = 1; if (d < vr + .25 + EPS) hardV[c] = 1; } });
+    // no via hole in or touching a pad that gets soldered: it would drain the joint
+    if (p.solder) cells(p.b, .3, [&](int c, P q) { if (!hardV[c] && dpoly(q, p.q) < VH / 2 + .1) hardV[c] = 1; });
     if (same || !p.mask) continue;
     double clr = max(n.clr, nets[p.net].clr);
     cells(p.b, vr + clr + .01, [&](int c, P q) {
@@ -194,6 +201,26 @@ static void compCells(const Comp& c, const vector<Wire>& ws, vector<int>& out) {
     if (dps(p, w.a, w.b) < w.w / 2 - .02) for (int l = 0; l < 3; l++) if (w.layer < 0 || w.layer == l) out.push_back(l * N + k); }); }
   for (int i : c.zone) out.insert(out.end(), zones[i].cell.begin(), zones[i].cell.end()); }
 
+// remove stubs of net m that end in nothing
+static void prune(int m, vector<Wire>& ws, bool strictVia = false) {
+  for (bool again = true; again;) {
+    again = false;
+    for (size_t i = 0; i < ws.size(); i++) { if (ws[i].net != m) continue;
+      auto& w = ws[i]; int ends = 0;
+      auto touched = [&](P p, double r) { 
+        for (auto& Q_ : pads) if (Q_.net == m && (w.layer < 0 || (Q_.mask >> w.layer & 1)) && dpoly(p, Q_.q) < r - .02) return true;
+        for (size_t k = 0; k < ws.size(); k++) { auto& o = ws[k]; if (k == i || o.net != m || (w.layer >= 0 && o.layer >= 0 && o.layer != w.layer)) continue;
+          if (dps(p, o.a, o.b) <= max(o.w / 2, r)) return true; }
+        return false; };
+      if (w.layer < 0) {                           // a via must join copper (strict: on two layers)
+        int cnt = 0, mask = 0;
+        for (auto& o : ws) if (o.net == m && o.id != w.id && dps(w.a, o.a, o.b) <= w.w / 2 + o.w / 2) { cnt++; mask |= o.layer < 0 ? 7 : 1 << o.layer; }
+        for (auto& Q_ : pads) if (Q_.net == m && dpoly(w.a, Q_.q) < w.w / 2) { cnt++; mask |= Q_.mask; }
+        ends = cnt >= 2 && (!strictVia || (mask & (mask - 1))) ? 2 : 0; }
+      else ends = touched(w.a, w.w / 2) + touched(w.b, w.w / 2);
+      if (ends < 2) { ws.erase(ws.begin() + i); again = true; break; } } }
+}
+
 static mt19937 rng;
 static bool routeNet(int net, vector<Wire>& ws, map<int, double>& rip, set<int>& hit, int& nextId) {
   auto cs = comps(net, ws);
@@ -256,19 +283,7 @@ static bool routeNet(int net, vector<Wire>& ws, map<int, double>& rip, set<int>&
   ws = keep; ws.insert(ws.end(), add.begin(), add.end());
   for (int m : affected) { rip[m] += .6; hit.insert(m); }
   // prune stubs left dangling on the ripped nets
-  for (int m : affected) if (!nets[m].plane) for (bool again = true; again;) {
-    again = false;
-    for (size_t i = 0; i < ws.size(); i++) { if (ws[i].net != m) continue;
-      auto& w = ws[i]; int ends = 0;
-      auto touched = [&](P p, double r) { 
-        for (auto& Q_ : pads) if (Q_.net == m && (w.layer < 0 || (Q_.mask >> w.layer & 1)) && inside(p, Q_.q)) return true;
-        for (size_t k = 0; k < ws.size(); k++) { auto& o = ws[k]; if (k == i || o.net != m || (w.layer >= 0 && o.layer >= 0 && o.layer != w.layer)) continue;
-          if (dps(p, o.a, o.b) <= max(o.w / 2, r)) return true; }
-        return false; };
-      if (w.layer < 0) { int cnt = 0; for (auto& o : ws) if (o.net == m && o.id != w.id && dps(w.a, o.a, o.b) <= w.w / 2) cnt++;
-        for (auto& Q_ : pads) if (Q_.net == m && inside(w.a, Q_.q)) cnt++; ends = cnt >= 2 ? 2 : 0; }
-      else ends = touched(w.a, w.w / 2) + touched(w.b, w.w / 2);
-      if (ends < 2) { ws.erase(ws.begin() + i); again = true; break; } } }
+  for (int m : affected) if (!nets[m].plane) prune(m, ws);
   return true; }
 
 static int openOf(int net, const vector<Wire>& ws) { return (int)comps(net, ws).size() - 1; }
@@ -278,15 +293,17 @@ int main(int c, char** v) {
   auto poly = [&]() { int n; f >> n; Poly q(n); for (auto& p : q) f >> p.x >> p.y; return q; };
   while (f >> t) {
     if (t == "N") { int id; f >> id; Net n; f >> n.name >> n.clr >> n.w >> n.prot >> n.gnd >> n.plane; nets[id] = n; }
-    else if (t == "P") { Pad p; f >> p.net >> p.mask >> p.c.x >> p.c.y >> p.h1.x >> p.h1.y >> p.h2.x >> p.h2.y >> p.hr; p.q = poly(); p.b = boxOf(p.q); pads.push_back(p); }
+    else if (t == "P") { Pad p; f >> p.net >> p.mask >> p.solder >> p.c.x >> p.c.y >> p.h1.x >> p.h1.y >> p.h2.x >> p.h2.y >> p.hr; p.q = poly(); p.b = boxOf(p.q); pads.push_back(p); }
     else if (t == "T") { Wire w; f >> w.id >> w.net >> w.layer >> w.a.x >> w.a.y >> w.b.x >> w.b.y >> w.w >> w.drill; ws.push_back(w); }
     else if (t == "A") { Area a; f >> a.mask >> a.novia; a.q = poly(); areas.push_back(a); }
     else if (t == "Z") { Zone z; f >> z.net >> z.layer; z.q = poly(); z.b = boxOf(z.q); zones.push_back(z); }
+    else if (t == "R") { Ring r; f >> r.c.x >> r.c.y >> r.r >> r.exempt; rings.push_back(r); }
     else if (t == "E") edge = poly();
   }
   Box eb = boxOf(edge); X0 = eb.x0; Y0 = eb.y0; NX = (int)((eb.x1 - X0) / G) + 1; NY = (int)((eb.y1 - Y0) / G) + 1; N = NX * NY;
   statics(); zoneCache();
   auto T0 = chrono::steady_clock::now(); auto el = [&]() { return chrono::duration<double>(chrono::steady_clock::now() - T0).count(); };
+  for (auto& n : nets) if (n.first > 0 && !n.second.prot && !n.second.plane) prune(n.first, ws, true);
   map<int, int> open; auto total = [&]() { int s = 0; for (auto& o : open) s += o.second; return s; };
   for (auto& n : nets) if (n.first > 0) { int o = openOf(n.first, ws); if (o > 0) { open[n.first] = o; printf("open %d %s\n", o, n.second.name.c_str()); } }
   auto best = ws; auto bestOpen = open; int bestN = total(), since = 0, it = 0; map<int, double> rip; set<int> dead;
@@ -301,6 +318,11 @@ int main(int c, char** v) {
       if (total() < bestN) { bestN = total(); best = ws; bestOpen = open; since = 0; printf("%.0f s, iter %d: %d open\n", el(), it, bestN); fflush(stdout); } else since++;
     }
     if (since > 150) { ws = best; open = bestOpen; rip.clear(); dead.clear(); since = 0; }
+  }
+  for (auto& n : nets) if (n.first > 0) {          // final tidy: stubs, and scraps that reach no pad
+    if (!n.second.prot && !n.second.plane) prune(n.first, best);
+    set<int> keep; for (auto& c_ : comps(n.first, best)) for (int w : c_.wire) keep.insert(best[w].id);
+    best.erase(remove_if(best.begin(), best.end(), [&](const Wire& w) { return w.net == n.first && !keep.count(w.id); }), best.end());
   }
   printf("end: %d open, %d iterations, %.0f s\n", bestN, it, el());
   for (auto& o : bestOpen) if (o.second > 0) printf("  still open %d %s\n", o.second, nets[o.first].name.c_str());

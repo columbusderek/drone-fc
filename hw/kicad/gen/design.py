@@ -15,6 +15,14 @@ C0402, C0603, C0805, C1206 = ('Capacitor_SMD:C_0402_1005Metric', 'Capacitor_SMD:
 TP1, TP2 = 'TestPoint:TestPoint_Pad_D1.0mm', 'TestPoint:TestPoint_Pad_D2.0mm'
 ESD_FP = 'Diode_SMD:D_SOD-923'
 
+# JLC/LCSC numbers of the small parts, by (value, footprint): chosen and stock-checked 2026-12-17
+LCSC = {('100n', C0402): 'C1525', ('1u', C0402): 'C52923', ('10p', C0402): 'C32949', ('10n', C0402): 'C15195',
+        ('2.2u', C0603): 'C23630', ('4.7u', C0603): 'C19666', ('10u', C0603): 'C19702', ('22u', C0805): 'C45783',
+        ('47u', C1206): 'C96123', ('10k', R0402): 'C25744', ('1k', R0402): 'C11702', ('5.1k', R0402): 'C25905',
+        ('22k', R0402): 'C25768', ('33k', R0402): 'C25779', ('100k', R0402): 'C25741', ('22.1k', R0402): 'C43473',
+        ('100', R0402): 'C25076', ('0R', R0402): 'C17168', ('22', R0402): 'C25092', ('47', R0402): 'C25118',
+        ('2.2k', R0402): 'C25879', ('12k', R0402): 'C25752', ('100k', R0805): 'C149504'}
+
 SHEETS = {}      # name -> list of parts
 _cur = None
 
@@ -25,6 +33,8 @@ def sheet(name):
 
 
 def part(prefix, lib_id, value, footprint, pins, **fields):
+    if (value, footprint) in LCSC:
+        fields.setdefault('LCSC', LCSC[value, footprint])
     _cur.append(dict(prefix=prefix, lib_id=lib_id, value=value, footprint=footprint,
                      pins={str(k): v for k, v in pins.items()}, fields=fields))
 
@@ -74,7 +84,7 @@ for _ in range(5):
 C('4.7u', '3V3', fp=C0603)
 C('2.2u', 'VCAP1', fp=C0603)            # one 2.2 uF per VCAP pin (LDO mode)
 C('2.2u', 'VCAP2', fp=C0603)
-part('FB', 'Device:FerriteBead_Small', 'BLM15AG121', 'Inductor_SMD:L_0402_1005Metric', {1: '3V3', 2: '3V3A'})
+part('FB', 'Device:FerriteBead_Small', 'BLM15AG121', 'Inductor_SMD:L_0402_1005Metric', {1: '3V3', 2: '3V3A'}, LCSC='C85812')
 C('1u', '3V3A')
 C('100n', '3V3A')
 C('100n', '3V3A')                        # VREF+
@@ -117,7 +127,7 @@ C('100n', '5V_IN')
 # blocks a reversed input; RCE limits the CE pin current during a negative input (sec. 9.2.1.2).
 # ~CE to GND, the stand-alone RPP circuit, would leave the switch on in both directions.
 part('U', 'fc_rev_a:LM66100DCK', 'LM66100', 'Package_TO_SOT_SMD:SOT-363_SC-70-6',
-     {1: '5V_IN', 2: 'GND', 3: 'LM_CE', 5: 'GND', 6: '5V_MAIN'})   # unused ST to GND (datasheet); N/C floats
+     {1: '5V_IN', 2: 'GND', 3: 'LM_CE', 5: 'GND', 6: '5V_MAIN'}, LCSC='C2869734')   # unused ST to GND (datasheet); N/C floats
 R('10k', 'LM_CE', '5V_MAIN')
 # USB-C, device only, 5.1k on CC1/CC2
 part('J', 'Connector:USB_C_Receptacle_USB2.0_16P', 'USB-C', 'Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12',
