@@ -5093,27 +5093,9 @@
 			)
 		)
 	)
-	(global_label "VJET12_SENSE"
-		(shape bidirectional)
-		(at 93.98 66.04 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "0296ae2e-7afd-5687-b047-7c3f7c37bf02")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 93.98 66.04 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-				(hide yes)
-			)
-		)
+	(no_connect
+		(at 93.98 66.04)
+		(uuid "5d3027d7-491c-3687-111d-8cdcc326d449")
 	)
 	(global_label "IMU_SCK"
 		(shape bidirectional)
@@ -5171,9 +5153,27 @@
 		(at 93.98 154.94)
 		(uuid "55a5820f-09c4-a81d-0679-32f538b52766")
 	)
-	(no_connect
-		(at 93.98 99.06)
-		(uuid "eebaaebc-caf5-0957-038f-8debb946bb17")
+	(global_label "VJET12_SENSE"
+		(shape bidirectional)
+		(at 93.98 99.06 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "d1e3770f-c3cf-b992-f59e-754ec496d06e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 93.98 99.06 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+				(hide yes)
+			)
+		)
 	)
 	(global_label "CURR_SENSE"
 		(shape bidirectional)
@@ -6364,7 +6364,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 132.08 35.56 0)
 			(effects
 				(font
@@ -6475,7 +6475,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 167.64 35.56 0)
 			(effects
 				(font
@@ -6586,7 +6586,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 200.66 35.56 0)
 			(effects
 				(font
@@ -6697,7 +6697,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 233.68 35.56 0)
 			(effects
 				(font
@@ -6808,7 +6808,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 269.24 35.56 0)
 			(effects
 				(font
@@ -7426,7 +7426,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 462.28 35.56 0)
 			(effects
 				(font
@@ -7525,7 +7525,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 492.76 35.56 0)
 			(effects
 				(font
@@ -7624,7 +7624,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 525.78 35.56 0)
 			(effects
 				(font

@@ -421,6 +421,10 @@
       },
       {
         "netclass": "Power",
+        "pattern": "3V3_SYNC"
+      },
+      {
+        "netclass": "Power",
         "pattern": "/Power/VBUS"
       },
       {

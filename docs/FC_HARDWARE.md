@@ -1,7 +1,8 @@
 # FC PCB rev A: hardware design (D5)
 
 Status: **reviewed by Derek 2026-12-15; KiCad schematic captured the same day** (`hw/kicad/`, generated
-from `hw/kicad/gen/design.py`; ERC clean, netlist checked against `hw/pinmap.csv`, all footprints drawn). Layout not started.
+from `hw/kicad/gen/design.py`; ERC clean, netlist checked against `hw/pinmap.csv`, all footprints drawn). Laid out and routed 2026-12-17;
+reviewed by two outside reviewers, and the changes below made 2026-12-18 (section 10).
 
 Goal: one 30.5 mm board that flies the 7" 6S quad now, and already carries every connection the
 vision system (Jetson, stereo beam, Pico sync board) will need, so adding them needs no respin.
@@ -38,7 +39,7 @@ Files:
 | Compass on GPS mast | Heading | I2C1 | 400 kHz | J_GPS |
 | GPS PPS | Time base sync | TIM5_CH1 input capture | 1 Hz | pad next to J_GPS (the Micro M10 has no PPS output) |
 | FS-iA6B i-BUS | RC input | USART6 RX | 115200, 7 ms frames | J_RC, JST-GH 4 |
-| i-BUS sensor (optional) | Telemetry to the transmitter | USART6 TX | 115200 | J_RC |
+| i-BUS sensor (optional) | Telemetry to the transmitter | USART6 TX | 115200 | J_RC. Shares USART6 with the receiver input: sensor replies must never delay or disturb i-BUS reception, so it stays off until that is proven |
 | 4 x bidirectional DShot600 | Motor commands out, eRPM in on the same pin | TIM1 CH1–CH4, one DMA stream per channel | 600 kbit/s, every 2 kHz loop | J_ESC, JST-SH 8 |
 | ESC telemetry (optional) | KISS/BLHeli telemetry wire | UART8 RX | 115200 | J_ESC pin TLM |
 | Battery voltage | Pack monitoring | ADC1_INP10 via 100k/10k divider | 1 kHz sampled, 50 Hz used | J_ESC pin VBAT |
@@ -59,7 +60,7 @@ Files:
 | Sync board / beam IMU UART | Pico sync board or a beam IMU | USART3 | up to 921600 | J_SYNC, JST-GH 10 |
 | Sync board / beam IMU I2C | Alternative to the UART | I2C4 | 400 kHz | J_SYNC |
 | 2 GPIOs | Trigger out / spare | PA15 (TIM2_CH1), PB4 (TIM3_CH1) | — | J_SYNC |
-| Jetson 12 V monitor | Sees the Jetson supply sag or drop | ADC1_INP18 via 100k/12k divider | 50 Hz | J_VJET, JST-GH 2 |
+| Jetson 12 V monitor | Sees the Jetson supply sag or drop | ADC1_INP9 (PB0) via 100k/12k divider | 50 Hz | J_VJET, JST-GH 2 |
 
 Change from the design tab: the tab puts the baro on SPI2. On the LQFP100, SPI2's free pins are
 PB13–PB15 or PC2_C/PC3_C; PB13 is the Nucleo's Ethernet pin and the _C pads are analog-switch pins.
@@ -155,10 +156,10 @@ python tools/pinmap.py --md
 | PD13 | 60 | I2C4_SDA | AF4 | SYNC_SDA | vision | J_SYNC |  |
 | PD8 | 55 | USART3_TX | AF7 | SYNC_TX | vision | J_SYNC | sync board / beam IMU UART; on the Nucleo this is the ST-LINK VCP |
 | PD9 | 56 | USART3_RX | AF7 | SYNC_RX | vision | J_SYNC |  |
-| PA4 | 28 | ADC1_INP18 |  | VJET12_SENSE | vision | J_VJET | 100k/12k divider; 30.8 V full scale (survives an accidental 6S connection) |
+| PB0 | 34 | ADC1_INP9 |  | VJET12_SENSE | vision | J_VJET | 100k/12k divider; 30.8 V full scale (survives an accidental 6S connection) |
 
-Free pins kept for rework (bring out to test pads where routing allows): PA1, PA2, PA7, PA8, PA10,
-PB0, PB5, PB10, PB11, PB13, PB14, PB15, PC1, PC2_C, PC4, PC5, PC13, PD10, PE10, PE12.
+Free pins kept for rework (bring out to test pads where routing allows): PA1, PA2, PA4, PA7, PA8,
+PB5, PB10, PB11, PB13, PB14, PC1, PC2_C, PC4, PC5, PC13, PD10, PE10, PE12.
 PC14/PC15 (LSE) are unused: no 32 kHz crystal, the RTC isn't needed (GPS gives time).
 
 ### 2.3 Clocks
@@ -245,12 +246,13 @@ Things the Nucleo **cannot** test (first checked on the rev A board):
 ## 3. Power tree
 
 ```
- UBEC 5 V (own 6S lead) ──J_PWR──► TVS SMAJ5.0A ─► LM66100 (ideal diode)            ─┐
-                                                                                    ├─► 5V_MAIN ──┬─► TLV62569 buck ─► 3V3 (MCU, SD, baro, LEDs, I/O)
- USB-C VBUS ──► USBLC6 ─► B5819W Schottky ─────────────────────────────────────────┘             ├─► TPS7A2033 LDO ─► 3V3_IMU (BMI088 VDD + VDDIO only)
-                                                                                                  ├─► polyfuse 0.5 A ─► 5V to J_GPS, J_RC
-                                                                                                  ├─► polyfuse 0.5 A ─► 5V to J_RID, J_SYNC
-                                                                                                  └─► buzzer
+ UBEC 5 V (own 6S lead) ──J_PWR──► TVS SMAJ13CA ─► TPS259472A eFuse (5.7 V clamp, 2 A) ─┐
+                                                                                        ├─► 5V_MAIN ──┬─► TLV62569 buck ─► 3V3 (MCU, SD, baro, LEDs, I/O)
+ USB-C VBUS ──► USBLC6 ─► B5819W Schottky ─────────────────────────────────────────────┘             ├─► TPS7A2033 LDO ─► 3V3_IMU (BMI088 VDD + VDDIO only)
+                                                                                                      ├─► TPS2553 switch, 0.23 A ─► 5V to J_GPS, J_RC
+                                                                                                      ├─► TPS2553 switch, 0.72 A ─► 5V to J_RID, J_SYNC
+                                                                                                      └─► buzzer
+ 3V3 ──► TPS2553 switch, 0.15 A ─► 3V3 to J_SYNC
  6S pack ──XT60── ESC (motors) ──J_ESC VBAT pin──► 100k/10k divider ─► ADC (sense only, no power)
  6S pack ──XT60── Pololu D36V50F12 12 V ─► Jetson (own lead; the FC only senses it via J_VJET)
 ```
@@ -259,16 +261,26 @@ Things the Nucleo **cannot** test (first checked on the rev A board):
 
 | Rail | Source | Protection | Notes |
 |---|---|---|---|
-| 5V_IN | External UBEC (on hand), own lead from the pack | SMAJ5.0A TVS at the connector (clamps ~9 V at 40 A), 22 µF + 100 nF | The V50A has no BEC. UBEC set to 5.0–5.3 V |
-| 5V_MAIN | 5V_IN through an LM66100 ideal diode, or USB VBUS through a B5819W | LM66100 blocks a reversed UBEC lead and any current back out of J_PWR (~80 mΩ; 1.5 A rating vs the 1.16 A worst case) | 47 µF bulk |
-| 3V3 | TLV62569DBVR 2 A buck, 2.2 µH, 1.5 MHz | Output 22 µF | Feeds the MCU (VDD, VDDA via ferrite + 1 µF/100 nF, VBAT pin), microSD, BMP581, LEDs, pull-ups, 3V3 on J_SYNC |
+| 5V_IN | External UBEC (on hand), own lead from the pack | SMAJ13CA two-way TVS at the pads (idle up to 13 V, clamps 21.5 V), 22 µF + 100 nF | The V50A has no BEC. UBEC set to 5 V (5.2 V at most: the eFuse may start clamping at 5.25 V) |
+| 5V_MAIN | 5V_IN through a TPS259472A eFuse, or USB VBUS through a B5819W | The eFuse holds its output at 5.25 / 5.74 / 6.2 V (min / typ / max) if the input goes higher (UBEC set to 12 V or failed: it heats up, shuts down and retries, so the board is protected but does not run), limits current to about 2.0 A (1.8–2.2 A), blocks a reversed lead to −15 V and any current back into J_PWR. 28 mΩ | 47 µF bulk + 22 µF at the buck. The 6.2 V worst case is 0.2 V over the buck's 6 V absolute maximum; typical is 0.26 V under it |
+| 3V3 | TLV62569DBVR 2 A buck, 2.2 µH, 1.5 MHz | Input 22 µF + 100 nF, output 22 µF | Feeds the MCU (VDD, VDDA via ferrite + 1 µF/100 nF, VBAT pin), microSD, BMP581, LEDs, pull-ups, 3V3 on J_SYNC (through its own current-limited switch) |
 | 3V3_IMU | TPS7A2033 LDO from 5V_MAIN (not from the buck: the buck's ripple never reaches it) | — | Only the BMI088 (VDD and VDDIO). 7 µVrms noise, 300 mA, ~5 mA load |
 | VBAT sense | J_ESC VBAT pin | 100k (0805, 150 V) / 10k + 100 nF; 36.3 V full scale | Rated for 6S (25.2 V) plus 10 V spikes; even at 35 V the pin sees 3.2 V, and the 100k limits any fault current to < 0.35 mA |
 | VJET12 sense | J_VJET | 100k / 12k + 100 nF; 30.8 V full scale | Survives a 6S lead plugged in by mistake |
 | V5 sense | 5V_MAIN | 10k / 10k + 10 nF into PC3_C | Brown-out detector (3.3) |
 
-Back-feed (decided 2026-12-15): an LM66100 ideal diode replaces the earlier AO3401A P-FET, so with only
-USB connected nothing reaches J_PWR or the UBEC. LCSC number and stock checked when the BOM is loaded.
+Back-feed and reversed input: the eFuse blocks current in both directions when it should, so with only USB
+connected nothing reaches J_PWR or the UBEC (it replaced the LM66100 ideal diode on 2026-12-18, whose 6 V rating
+gave no overvoltage margin). A lead soldered on backwards does no damage at 5 V.
+
+Supplies that leave the board each have a TPS2553 current-limited switch (2026-12-18, replacing two polyfuses): a
+short on one connector folds that supply back within microseconds and the rest of the board keeps running.
+
+| Switch | Feeds | Limit, min–max | R_ILIM |
+|---|---|---|---|
+| U12 | 5V_EXT1: J_GPS, J_RC | 234–303 mA | 100k |
+| U13 | 5V_EXT2: J_RID, J_SYNC | 723–859 mA | 33k |
+| U14 | 3V3_SYNC: J_SYNC pin 2 | 155–207 mA | 150k |
 
 ### 3.2 Current budget
 
@@ -281,7 +293,7 @@ USB connected nothing reaches J_PWR or the UBEC. LCSC number and stock checked w
 | GPS M10 + compass | 0.05 A | 0.10 A | |
 | FS-iA6B | 0.05 A | 0.07 A | |
 | Remote ID module | 0.10 A | 0.30 A | ESP32-class module with Wi-Fi beacon + BLE |
-| Sync board (Pico) or beam IMU on J_SYNC | 0.03 A | 0.25 A | polyfuse 0.5 A shared with J_RID |
+| Sync board (Pico) or beam IMU on J_SYNC | 0.03 A | 0.25 A | 0.72 A switch shared with J_RID |
 | Buzzer | 0 | 0.03 A | |
 | **Total** | **0.42 A** | **1.16 A** | |
 
@@ -301,11 +313,12 @@ USB connected nothing reaches J_PWR or the UBEC. LCSC number and stock checked w
 1. **MCU reset level:** option bytes set BOR level 3 (2.7 V), so the MCU resets cleanly before the
    SD card (2.7 V minimum) or the flash misbehave. Set once at bring-up with STM32CubeProgrammer.
 2. **Early warning:** ADC3 samples V5_SENSE continuously with its analog watchdog set at 4.4 V. Below
-   that, an interrupt sets a flag, stops new SD writes and marks the log. 5V_MAIN bulk (47 µF + 22 µF)
-   and the buck's drop-out give about 0.3 ms between 4.4 V and the 3V3 rail falling, which is
-   enough to finish one 512-byte block but not to close a file. So the log is a pre-allocated
-   contiguous file written block by block with no FAT update in flight: a power cut loses at most the
-   last block.
+   that, an interrupt sets a flag, stops new SD writes and marks the log. 5V_MAIN bulk (47 µF + 22 µF,
+   roughly half that at 5 V) gives a fraction of a millisecond between 4.4 V and the 3V3 rail falling. That is
+   not enough to count on any SD write finishing: a card may be busy for many milliseconds and may lose
+   data it had already accepted. So the log is a pre-allocated contiguous file with no FAT update in flight,
+   every record has a sequence number and CRC, and the reader accepts a damaged or missing tail. How much a
+   power cut really costs is measured on the bench with the card used for flying.
 3. **In flight, losing 5 V = losing the FC.** The DShot frames stop and the ESC stops the motors on
    signal loss (BLHeli_32 default, to be confirmed on this ESC in D4 with props off). There is no
    way for the FC to keep the quad flying without 5 V, so the UBEC and its lead are flight-critical
@@ -331,18 +344,19 @@ Stock checked on 2026-12-06 from LCSC's product API and the JLCPCB parts databas
 | IMU | Bosch BMI088, LGA-16 3x4.5 | C194919 | 12,763 | 14,508 | ~$12.66 each; the most expensive part after the MCU |
 | Baro | Bosch BMP581, LGA-10 2x2 | C5362283 | 23,272 | 23,992 | |
 | 3V3 buck | TI TLV62569DBVR, SOT-23-5, 2 A | C141836 | 297,090 | 368,339 | |
-| Buck inductor | Taiyo Yuden MAMK2520T2R2M, 2.2 µH 1008 | C92925 | 6,510 | 6,966 | 1.9 A sat; enough for 0.6 A peak |
+| Buck inductor | Taiyo Yuden MAMK2520T2R2M, 2.2 µH 1008 | C92925 | 6,510 | 6,966 | Saturation 2.0 A max / 2.3 A typ; the 0.62 A peak plus ripple is far below it |
 | IMU LDO | TI TPS7A2033PDBVR, SOT-23-5 | C2862740 | 164,880 | 189,812 | Alt: LP5907MFX-3.3 C5370990 (TP clone, 167k) |
-| Ideal diode (5V_IN) | TI LM66100DCKR, SC-70-6 | at BOM time | — | — | Decided 2026-12-15; replaces the AO3401A P-FET (back-feed and reverse polarity) |
+| Input eFuse | TI TPS259472ARPWR, VQFN-HR-10 2x2 | C3662789 | 5,720 | — | 2026-12-18, replaces the LM66100 (C2869734). Leadless: only JLCPCB should place it |
+| Supply switches | TI TPS2553DBVR, SOT-23-6 | C55266 | 10,264 | — | 3 pcs, replace the polyfuses |
+| Current input clamp | BAT54S, SOT-23 | C47546 | 448,820 | — | ESC current signal to 3V3 / GND |
 | Buzzer FET | AO3400A, SOT-23 | C20917 | 446,510 | 1,059,771 | JLC basic |
 | Buzzer flyback | 1N4148WS, SOD-323 | C2128 | 2,576,650 | 4,547,818 | JLC basic |
 | USB ORing diode | B5819W, SOD-123 | C8598 | 1,207,640 | — | |
-| 5 V TVS | SMAJ5.0A, SMA | C3012429 | 4,000 | 4,015 | Low stock. Alt: SMBJ5.0A C2925436 (1,040) |
-| Crystal | TXC 7B008000F01, 8 MHz 3225, 8 pF | C648984 | 2,355 | 2,360 | Low stock. Alt: X50328MSB2GI C115962 (5032, 20 pF, 436,020), needs a bigger footprint |
+| Input TVS | Ruilon SMAJ13CA, SMA, two-way | C34418 | 4,190 | — | Low stock. Replaces SMAJ5.0A, which conducted from 6.4 V |
+| Crystal | Jiangsu HD-Crystal, 8 MHz 3225, 8 pF | C648984 | 2,355 | 2,360 | Low stock. Alt: X50328MSB2GI C115962 (5032, 20 pF, 436,020), needs a bigger footprint |
 | USB ESD | USBLC6-2SC6 (ST), SOT-23-6 | C7519 | 18,825 | — | Alt: UMW USBLC6-2SC6 C2687116 (155,280) |
 | Signal ESD | USBLC6-2SC6 (ST), SOT-23-6 | C7519 | 18,825 | — | Same part as USB: 4 more (GPS ×2, receiver, Remote ID), rail pin on that connector's 5 V |
 | PPS ESD | TPESD9B5.0ST5G, SOD-923 | C2682268 | 55,760 | 57,032 | One, on the GPS PPS wire pad |
-| Polyfuse | JK-nSMD050-30, 1206, 0.5 A hold | C720075 | 572,740 | 583,421 | 2 pcs |
 | Buttons (BOOT0, RESET) | TS-1187A-B-A-B, 5.1 mm | C318884 | 195,000 | 458,225 | JLC basic |
 | LED green | KT-0603G | C12624 | 46,850 | 70,315 | |
 | LED red | KT-0603R | C2286 | 7,707,100 | — | JLC basic |
@@ -422,7 +436,7 @@ Notes:
   - L3: signals with a 3V3 pour around them (5 V runs as 0.5 mm tracks).
   - L4: signals, power parts on the bottom.
 - Two-sided assembly: top = MCU, IMU and its LDO, baro, crystal, LEDs, buttons, all connectors except
-  J_ESC; bottom = J_ESC, power section (TVS, ideal diode, buck, inductor), microSD, ESD diodes. This keeps the buck on the other
+  J_ESC; bottom = J_ESC, power section (TVS, eFuse, buck, inductor, supply switches), microSD, ESD diodes. This keeps the buck on the other
   side of the ground plane from the IMU.
 
 ### 5.2 Rules
@@ -432,7 +446,8 @@ Notes:
    and no L4 traces, and no L1 traces under the package; stitched
    GND ring. Its LDO directly next to it with 1 µF + 100 nF at the pins.
 2. **Buck** (inductor and switch node) on the bottom, in the rear-right corner under the J_PWR pads, at least 10 mm
-   from the IMU. Small switch-node copper; input cap loop as tight as the footprint allows.
+   from the IMU. Small switch-node copper; input cap loop as tight as the footprint allows: 22 µF + 100 nF
+   beside VIN, their GND joined to the buck's GND pin by one 0.7 mm track under the chip (`power.py`, locked copper).
 3. **ESC connector and VBAT divider** on the left edge, **J_ESC on the bottom side**, at least 10 mm from the IMU.
    The V50A's SH-8 socket is on its underside, contacts offset away from its board (down). The supplied
    harness, folded into a U for board-to-board, presents both plugs the same way (same insertion
@@ -449,7 +464,7 @@ Notes:
 5. **Crystal** within 5 mm of PH0/PH1 with a GND guard; no traces under it.
 6. **SDMMC** traces under 40 mm, 22 Ω series on CK. Lengths within 30 mm of each other: at the 50 MHz bus clock that is under 0.2 ns of skew, about 1% of a clock period, so tight matching buys nothing (the first plan said ±2 mm; relaxed in layout 2026-12-16).
 7. **USB** D+/D− as a 90 Ω pair, USBLC6 at the connector.
-8. **ESD** at the connectors that get plugged in the field (GPS, receiver, Remote ID, USB): one two-line array per connector, under it, with a short via to GND. The stack harnesses (J_ESC, J_JET, J_SYNC) are wired once to boards that share this ground and have none; DShot keeps its 47 Ω series resistors. (The first plan had a diode on every pin, 26 in all; they crowded the bottom so the board could not be routed.)
+8. **ESD** at the connectors that get plugged in the field (GPS, receiver, Remote ID, USB): one two-line array per connector, under it, with its own via to GND 1 mm from the ground pin. The stack harnesses (J_ESC, J_JET, J_SYNC) are wired once to boards that share this ground and have none; DShot keeps its 47 Ω series resistors. (The first plan had a diode on every pin, 26 in all; they crowded the bottom so the board could not be routed.)
 9. **Decoupling** 100 nF at each MCU VDD pin, 4.7 µF bulk, 2 x 2.2 µF on VCAP (H743 LDO mode). VDDA
    through a ferrite bead.
 10. **Mounting holes** connected to GND through a 0 Ω/RC option, default not fitted (no ground loop
@@ -480,8 +495,8 @@ Notes:
       IMU runs from the main 3V3. Removing both also unpowers the IMU to rule it out.
     - **Fallback header:** an unpopulated 2.54 mm 1 x 9 footprint across the rear, behind the rear grommets, with 3V3, GND,
       SCK, MISO, MOSI, CS_ACC, CS_GYRO, INT3, INT1, in the order of a common breakout. If the
-      on-board IMU or its layout fails, a bought SPI BMI088 breakout plugs in here for the bench,
-      with the on-board IMU unpowered (check on the scope that it doesn't load the bus).
+      on-board IMU or its layout fails, a bought SPI BMI088 breakout plugs in here for the bench.
+      **Take the on-board BMI088 off the board first:** unpowered, it would be fed through its signal pins and load the bus.
     - Nothing fitted on the header in flight, so it adds no mass or vibration path.
 
 ### 5.3 Connector placement on the board (top view, arrow = forward)
@@ -494,9 +509,9 @@ Notes:
 | Right, between the grommets | microSD only (bottom side, card out of the right edge) | The TF-01A's two locating holes go through the board about 4 mm in from its edge, where a top-side edge connector would sit, so this edge holds nothing else (found in layout 2026-12-16) |
 | Bottom side | buzzer pads | Buzzer taped under the stack |
 
-Layout: `hw/kicad/gen/pcb.py` builds `fc_rev_a.kicad_pcb` from the netlist with this placement (major parts from `placement.py`, small parts next to the pins they serve by `passives.py`), planes, keep-outs and JLCPCB rules (`rules.py`). Routing is staged Freerouting (`route.py`), ground pours and stitching (`finish.py`), then `ripup.py`, a local rip-up router for the connections Freerouting leaves open. Freerouting gives a different result each run, so the routed board file is the master: do not regenerate it to make a small change. `ripup.py` also keeps via holes out of every pad that is soldered, so no filled vias are needed.
+Layout: `hw/kicad/gen/pcb.py` builds `fc_rev_a.kicad_pcb` from the netlist with this placement (major parts from `placement.py`, small parts next to the pins they serve by `passives.py`), planes, keep-outs and JLCPCB rules (`rules.py`). Routing is staged Freerouting (`route.py`), ground pours and stitching (`finish.py`), then `ripup.py`, a local rip-up router for the connections Freerouting leaves open. Freerouting gives a different result each run, so the routed board file is the master: do not regenerate it to make a small change. `power.py` made the 2026-12-18 change on it in place: swapped parts, hand-set power corner with locked copper, then `ripup.py` for the rest. `ripup.py` also keeps via holes out of every pad that is soldered, so no filled vias are needed.
 
-Manufacturing files: `fab.py` adds part numbers and labels and writes `hw/kicad/fab/` (Gerber and drill zip, BOM, CPL, assembly drawings); it stops if DRC finds an error or an open connection. `check_fab.py` compares those files with the board and netlist, `check_route.py` checks line lengths and `check_supply.py` the 3V3 track resistance. Part rotations in the CPL come from community tables and must be checked in JLCPCB's preview before ordering, and the TF-01A footprint's lower-right shell pad against a real socket.
+Manufacturing files: `fab.py` adds part numbers and labels and writes `hw/kicad/fab/` (Gerber and drill zip, BOM, CPL, assembly drawings); it stops if DRC finds an error or an open connection. `check_fab.py` compares those files with the board and netlist, `check_route.py` checks line lengths and `check_supply.py` the 3V3 track resistance. Part rotations in the CPL come from community tables and must be checked in JLCPCB's preview before ordering.
 
 The exact position along each edge is set in layout.
 
@@ -543,7 +558,11 @@ Frame requirements from the stack:
   Top plate or cover clear of the connectors on all four edges.
 - About 10 mm free outside the FC's left edge for the folded J_ESC harness.
 - USB-C (left edge) and the microSD slot (right edge, bottom side) reachable with the stack built.
-- FC forward arrow along the frame's front, so the IMU axes need no rotation in firmware.
+- FC forward arrow along the frame's front, so the board's forward is the frame's forward.
+- **The IMU is not aligned with the body axes.** Seen from above, the chip's −Y points forward and its −X right, so in
+  firmware (forward, right, down) = (−sensor Y, −sensor X, −sensor Z), for gyro and accelerometer alike (worked out
+  from the Bosch axis drawing and the footprint, 2026-12-18). Before any motor is connected, tilt and turn tests on
+  the finished board must confirm the sign of every axis.
 
 ### 6.2 Harness
 
@@ -598,7 +617,7 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
    power it alone from a bench supply or pack, and meter the output (no load, then with a ~1 A load).
    Input soldered to the V50A's battery pads (section 3).
 6. ~~**J_PWR:**~~ **Decided 2026-12-15: solder pads.**
-7. ~~**USB back-feed:**~~ **Decided 2026-12-15: LM66100 ideal diode** in place of the P-FET (3.1).
+7. ~~**USB back-feed:**~~ **Decided 2026-12-15: LM66100 ideal diode**, replaced 2026-12-18 by the TPS259472A eFuse (3.1).
 8. ~~**Grommets:**~~ **Decided 2026-12-15:** the V50A's M3 grommets (3 mm bore, 4 mm waist);
    board holes 4.0 mm. Derek's isolation pads suit the GPS / Remote ID
    modules or the vision block, not the bolted stack.
@@ -615,7 +634,7 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
 
 ## 8. Schematic capture (2026-12-15)
 
-`hw/kicad/fc_rev_a/`, four sheets (MCU, Power, Sensors, Connectors), 153 parts, 121 nets. Built by
+`hw/kicad/fc_rev_a/`, four sheets (MCU, Power, Sensors, Connectors), 153 symbols, 98 nets. Built by
 `hw/kicad/gen/build.py` from `design.py`; see `hw/kicad/README.md`. Checks: KiCad ERC 0 errors, 0 warnings;
 every pin of the parts on project footprints has a pad; KiCad's netlist matches all 60 MCU pins in `pinmap.csv`, no
 single-node nets, connector pinouts as decided. PDF: `hw/kicad/fc_rev_a_schematic.pdf`.
@@ -633,13 +652,14 @@ Values chosen during capture (not in the sections above):
 | microSD | 10k pull-ups on CMD, D0–D3 and card detect; 22 Ω on CK; 10 µF + 100 nF | SD spec |
 | DShot | 47 Ω at the MCU, 10k pull-up to 3V3; no ESD (stack harness, see 5.2 rule 8) | as 2.4 |
 | DShot → ESC channel | wired in hardware: M0 (PE9) → ESC 1, M1 (PE11) → 3, M2 (PE13) → 4, M3 (PE14) → 2 | the 5.3 mapping, so firmware motor index = timer channel; firmware can still remap |
-| ESC current input | 1k series + 10 nF | filter and pin protection |
+| ESC current input | 10k series + 10 nF + BAT54S clamp to 3V3 and GND | the ESC's signal level is not published; 10k keeps the clamp current small if it goes out of range |
 | I2C pull-ups | 2.2k to 3V3 on MAG and SYNC buses | 400 kHz |
 | ESD | USBLC6-2SC6 arrays on GPS (TX/RX, SCL/SDA), receiver and Remote ID; TPESD9B5.0ST5G on GPS PPS; none on the stack harnesses (J_ESC, J_JET, J_SYNC) or on VBAT_ESC/VJET12 (the 100k dividers protect those pins) | Changed in layout 2026-12-16 |
-| LM66100 | ~CE to VOUT through 10k, ST to GND, N/C open | Datasheet SLVSEZ8A: ~CE to GND (fig. 12) blocks a reversed input but leaves the switch on both ways, so with USB plugged in and the UBEC a little lower, USB would feed back into the UBEC. ~CE to VOUT (fig. 13) adds reverse current blocking and still blocks a reversed input; the 10k limits CE pin current then (sec. 9.2.1.2) |
+| TPS259472A | OVCSEL open (5.7 V clamp), R_ILM 1.65k, EN by 470k / 470k from 5V_IN, 10 nF on dVdt, ITIMER, PG and PGTH open | SLVSFC9C: pins pulled up to an input that can be reversed need 350k or more; 10 nF gives about a 25 ms rise, so the bulk capacitors draw no more than 50 mA. The lockout version (TPS259474) was rejected: it only comes back on below about 5.1 V |
+| LDO input | 2.2 µF 0603 | 1 µF or more left at 5 V |
 | Mounting holes | 4.0 mm plated, 5 mm pad, all on net CHASSIS; 0 Ω to GND not fitted | 5.2 rule 10 |
 | BMP581 footprint | drawn from BST-BMP581-DS004-13 fig. 32: pads 0.325 x 0.3, pitch 0.5, rows 1.525 apart, no mask under the part | project library |
-| TF-01A footprint | from HRO drawing TF-01A rev A (LCSC C91145), read from the PDF's vector data: 9 contacts 0.70 x 1.30 at 1.10 pitch, shell pads 2.00 x 1.20 and 1.40 x 1.20, two 1.0 mm NPTH locating holes 8.00 apart | the lower right shell pad's position (14.70 below the upper pads) is not dimensioned, so it is measured from the drawing; check it against a real socket before ordering. Card detect closes to the shell with a card in, so SD_DETECT reads low = card present |
+| TF-01A footprint | from HRO drawing TF-01A rev A (LCSC C91145), read from the PDF's vector data: 9 contacts 0.70 x 1.30 at 1.10 pitch, shell pads 2.00 x 1.20 and 1.40 x 1.20, two 1.0 mm NPTH locating holes 8.00 apart | the drawing's dimensions run to pad centres, and ours match it within 0.02 mm, the lower right shell pad included (13.58 from the card-detect pad; checked again 2026-12-18). Card detect closes to the shell with a card in, so SD_DETECT reads low = card present |
 
 ## 9. Next steps (after review)
 
@@ -651,3 +671,22 @@ Values chosen during capture (not in the sections above):
    second board to compare IMU noise against (IMU_TEST_RIG.md T3).
 5. Meanwhile, D1 and D4 on the Nucleo use exactly this pin map (D4 only with Derek's OK, props off).
    The D1 exit (2 kHz SPI with data-ready, no missed samples) closes on rev A.
+
+---
+
+## 10. Changes after the outside reviews (2026-12-18)
+
+Two outside reviews of the routed board (Codex, Gemini); every finding was checked against the datasheets and the board file.
+
+| Change | Why |
+|---|---|
+| TPS259472A eFuse and SMAJ13CA TVS at the 5 V input | The old TVS clamped at 9.2 V while the parts behind it take 6 V, and the UBEC has a 12 V setting |
+| Buck input capacitor beside VIN, one ground copper from it to the buck, 22 µF instead of 10 µF | The loop ran 4.4 mm and its two grounds met only through the inner plane |
+| TPS2553 switches on all three supplies that leave the board | J_SYNC's 3V3 had no protection at all; 0.5 A polyfuses trip slowly |
+| Clamp and 10k on the ESC current signal; VJET sense from PA4 to PB0 | Out-of-range signals could reach the MCU; PA4 is not a 5 V-tolerant pin |
+| Several vias instead of one on 5V_IN, 5V_MAIN and 3V3; a ground via at each ESD array | Single points of failure; long ground paths |
+| USB-C front shell slots 1.4 mm | The connector's drawing |
+| IMU axis mapping, SD power-loss claim, crystal maker, inductor rating, free pins | Notes were wrong |
+
+Left as they are, with reasons: BMP581 solder mask (Bosch wants none under it), the inductor, the USB-C position (about
+0.8 mm further out than its drawing, harmless to the plug).

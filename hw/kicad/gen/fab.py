@@ -38,9 +38,15 @@ NAMES = {'J5': 'ESC', 'J6': 'GPS', 'J7': 'RC', 'J8': 'RID', 'J9': 'JETSON', 'J10
          'J2': 'USB', 'J4': 'SD', 'J1': 'SWD', 'TP2': '+5V', 'TP3': 'GND', 'TP4': 'BUZ+', 'TP5': 'BUZ-', 'TP15': 'PPS',
          'SW1': 'RESET', 'SW2': 'BOOT', 'TP6': 'SCK', 'TP7': 'MISO', 'TP8': 'MOSI', 'TP9': 'CSA', 'TP10': 'CSG',
          'TP11': 'ITG', 'TP12': 'ITA', 'TP13': '3V3I', 'TP14': 'GND', 'TP1': 'TLMTX'}
-# KiCad zero orientation -> JLCPCB's (community tables: JLCKicadTools, Fabrication Toolkit)
-ROTATION = [(r'^SOT-23', 180), (r'^SOT-363', 180), (r'^LQFP-', 270), (r'^Bosch_LGA-', 90), (r'^JST_GH_SM', 180),
-            (r'^USB_C_Receptacle_HRO_TYPE-C-31-M-12', 180)]
+# KiCad zero orientation -> JLCPCB's, per LCSC number: JLCPCB keeps one orientation per part, not per footprint.
+# From community tables (JLCKicadTools, Fabrication Toolkit); U2 and the BMP581 from the makers' tape drawings
+# (pin 1 in quadrant 2). All still to be checked by eye in JLCPCB's preview before ordering.
+ROTATION = {'C730183': 270,                                                     # U1 LQFP-100
+            'C3662789': 270, 'C5362283': 270, 'C194919': 90,                     # U2 eFuse, U7 BMP581, U6 BMI088
+            'C7519': 180, 'C141836': 180, 'C2862740': 180, 'C55266': 180,       # SOT-23-6 and SOT-23-5
+            'C20917': 180, 'C47546': 180,                                       # SOT-23
+            'C160407': 180, 'C133065': 180, 'C189895': 180, 'C2683602': 180, 'C54582897': 180,       # JST SH, GH
+            'C165948': 180}                                                     # USB-C
 
 
 # ------------------------------------------------------------------ part info
@@ -54,6 +60,12 @@ def sync(board):
             fp.SetField('LCSC', fields['LCSC'])
             next(x for x in fp.GetFields() if x.GetName() == 'LCSC').SetVisible(False)
         fp.SetDNP('dnp' in props)
+        for p in fp.Pads():                          # no solder paste on parts that are not fitted
+            if 'dnp' in props and p.GetDrillSize().x == 0:
+                ls = p.GetLayerSet()
+                ls.RemoveLayer(pcbnew.F_Paste)
+                ls.RemoveLayer(pcbnew.B_Paste)
+                p.SetLayerSet(ls)
         fp.SetExcludedFromBOM('exclude_from_bom' in props)
 
 
@@ -277,7 +289,7 @@ def files(board):
             bad.append(ref)
         bom[f.GetValue(), name, lcsc].append(ref)
         side, rot = int(f.IsFlipped()), f.GetOrientationDegrees()
-        rot = ((180 - rot) if side else rot) + next((r for pat, r in ROTATION if re.search(pat, name)), 0)
+        rot = ((180 - rot) if side else rot) + ROTATION.get(lcsc, 0)
         x0, y0, x1, y1 = P.pad_box(f)                # JLC places by the middle of the pads
         c = ((x0 + x1) / 2, (y0 + y1) / 2) if ref[0] == 'J' else (MM(f.GetPosition().x), MM(f.GetPosition().y))
         cpl.append([ref, f'{c[0]:.3f}mm', f'{-c[1]:.3f}mm', 'Bottom' if side else 'Top', f'{rot % 360:.0f}'])

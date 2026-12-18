@@ -3,6 +3,7 @@
 Writes the board's copper to a text file, runs the rip-up router (ripup.cpp, built with MSVC into
 route/), applies its result, refills the zones, saves and runs DRC. Every track that is not in the way
 of a missing connection stays as it was. Nets named on the command line are stripped and rerouted.
+Locked tracks and vias (the power copper laid by power.py) are never moved.
 It first sets the IMU keep-outs to the size in pcb.py and gives starved pads a solid pour connection.
 """
 import json
@@ -154,7 +155,7 @@ def export(board, path):
         via = t.GetClass() == 'PCB_VIA'
         w = MM(t.GetWidth(pcbnew.F_Cu)) if via else MM(t.GetWidth())
         out.append(f'T {i} {t.GetNetCode()} {-1 if via else LAYERS.index(t.GetLayer())} {MM(a.x)} {MM(a.y)} {MM(b.x)} {MM(b.y)} '
-                   f'{w} {MM(t.GetDrillValue()) if via else 0}')
+                   f'{w} {MM(t.GetDrillValue()) if via else 0} {int(t.IsLocked())}')
     for z in board.Zones():
         if z.GetIsRuleArea():
             mask = sum(1 << i for i, l in enumerate(LAYERS) if z.IsOnLayer(l)) if z.GetDoNotAllowTracks() else 0
@@ -219,7 +220,7 @@ def main():
                 o.Append(P.V(x, y))
     for t in list(board.GetTracks()):
         thin_usb = 'USB_D' in t.GetNetname() and t.GetClass() == 'PCB_TRACK' and t.GetWidth() < NM(0.19)
-        if R.short(t.GetNetname()) in strip or thin_usb:
+        if (R.short(t.GetNetname()) in strip or thin_usb) and not t.IsLocked():
             board.Delete(t)
     P.grommet_rings(board)
     n = 0

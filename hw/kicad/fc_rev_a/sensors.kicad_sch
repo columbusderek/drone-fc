@@ -2314,7 +2314,7 @@
 				)
 			)
 		)
-		(property "Value" "1u"
+		(property "Value" "2.2u"
 			(at 96.52 37.56 0)
 			(effects
 				(font
@@ -2322,7 +2322,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
 			(at 96.52 35.56 0)
 			(effects
 				(font
@@ -2340,7 +2340,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C52923"
+		(property "LCSC" "C23630"
 			(at 96.52 35.56 0)
 			(effects
 				(font
@@ -2701,8 +2701,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "1cc238ff-1b30-069d-4afd-a179815382d3")
-		(property "Reference" "#FLG08"
+		(uuid "2e18a9da-5654-1af1-e452-99de30a2f820")
+		(property "Reference" "#FLG06"
 			(at 233.68 33.56 0)
 			(effects
 				(font
@@ -2738,12 +2738,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "9d781597-fd91-9e5d-b1b9-82dfd7549206")
+			(uuid "17dd52c5-f186-3bd6-bc18-3d75c0922228")
 		)
 		(instances
 			(project "fc_rev_a"
 				(path "/63a9f0ea-7bb9-8050-796b-649e85481845/55080207-d2cf-c5f4-2015-51b86eef691c"
-					(reference "#FLG08")
+					(reference "#FLG06")
 					(unit 1)
 				)
 			)
@@ -2757,7 +2757,7 @@
 			)
 			(justify right)
 		)
-		(uuid "d76eaebe-422f-8e45-2762-b30992058cb0")
+		(uuid "07d31ca4-c1b4-1df2-7fb8-741be8507b7c")
 	)
 	(symbol
 		(lib_id "fc_rev_a:BMI088")
@@ -3203,7 +3203,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 325.12 35.56 0)
 			(effects
 				(font
@@ -3302,7 +3302,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 360.68 35.56 0)
 			(effects
 				(font
@@ -4967,7 +4967,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 149.86 96.52 0)
 			(effects
 				(font
@@ -5078,7 +5078,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 182.88 96.52 0)
 			(effects
 				(font
@@ -6500,7 +6500,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C1525"
+		(property "LCSC" "C307331"
 			(at 114.3 134.62 0)
 			(effects
 				(font

@@ -28,7 +28,7 @@ CLASSES = [
     dict(BASE, name='USB', clearance=0.15, track_width=0.2, diff_pair_width=0.2, diff_pair_gap=0.2, priority=2),
 ]
 # patterns match the full net name, which carries the sheet path for sheet-local nets
-PATTERNS = [('Power', p) for p in ('/Power/5V_IN', '5V_MAIN', '5V_EXT1', '5V_EXT2', '/Power/VBUS', '/Power/BUCK_SW',
+PATTERNS = [('Power', p) for p in ('/Power/5V_IN', '5V_MAIN', '5V_EXT1', '5V_EXT2', '3V3_SYNC', '/Power/VBUS', '/Power/BUCK_SW',
                                    '/Connectors/VJET12')] + \
            [('Plane', 'GND'), ('Plane', '3V3')] + \
            [('HV', '/Connectors/VBAT_ESC'), ('USB', 'USB_D*')]

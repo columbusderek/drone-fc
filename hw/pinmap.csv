@@ -57,5 +57,5 @@ PD12,I2C4_SCL,SYNC_SCL,vision,J_SYNC,beam IMU or sync board I2C; 2.2k pull-ups o
 PD13,I2C4_SDA,SYNC_SDA,vision,J_SYNC,
 PA15,GPIO_Input,SYNC_GPIO1,vision,J_SYNC,also TIM2_CH1 if a second capture/trigger is needed
 PB4,GPIO_Input,SYNC_GPIO2,vision,J_SYNC,also TIM3_CH1
-PA4,ADC1_INP18,VJET12_SENSE,vision,J_VJET,100k/12k divider; 30.8 V full scale (survives an accidental 6S connection)
+PB0,ADC1_INP9,VJET12_SENSE,vision,J_VJET,100k/12k divider; 30.8 V full scale (survives an accidental 6S connection)
 PC3_C,ADC3_INP1,V5_SENSE,flight,internal,10k/10k divider; ADC3 analog watchdog for brown-out
