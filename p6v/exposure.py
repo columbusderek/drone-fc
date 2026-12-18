@@ -7,10 +7,11 @@ grows again (lower noise) when the camera slows down.
 Camera model (tools/exposure_probe.py, 2026-12-16, dark room, half-size left eye, 8-bit):
   black level 16.0; signal linear in exposure, 71.8 units per ms (1 unit = 13.9 us); exposure stops growing at the
   frame time (1430 units at 50 fps, 2892 at 25: ratio 2.02); default 681 units = 9.5 ms.
-  analogue_gain (listed only while streaming; reset when a stream starts, so set after the stream is up) is NOT
-  monotonic at the bottom: 100 -> x1.00, 150 -> x0.67, 200 -> x0.94, then 300 x1.44, 400 x1.95, 600 x2.95, 800 x3.92,
-  1000 x4.90, 1300 x6.34, 1590 x9.30. Used values: 100, and 300..1590 interpolated. Noise at equal brightness:
-  gain x2 -> 1.36x, x9.3 -> 2.45x the noise of the same brightness by exposure.
+  analogue_gain (listed only while streaming; reset when a stream starts, so set after the stream is up): smooth,
+  about value / 100 (GAIN_TABLE). TRAP: when a stream starts the sensor runs at about x2 while the driver reports 100,
+  and writing 100 is then ignored as "no change". The first table (2026-12-16) measured its 100 that way, had 300 as
+  x1.44 (really x2.95), and made the controller flip 100 <-> 300 (2026-12-17, VO run 211234 lost). So the first
+  setting after a stream start is sent with a kick (Controls): a different value first, then the wanted one.
   A new setting shows 3 frames after the command returns.
 At 456 px focal length (half size), blur = rate x exposure x f: 90 deg/s at 9.5 ms = 6.8 px, at 2 ms = 1.4 px.
 
@@ -36,7 +37,9 @@ class CameraModel:
     UNITS_PER_MS = 71.8
     FRAME_MARGIN_MS = 0.5                     # exposure stays this far under the frame time
     DELAY_FRAMES = 3
-    GAIN_TABLE = ((300, 1.44), (400, 1.95), (600, 2.95), (800, 3.92), (1000, 4.90), (1300, 6.34), (1590, 9.30))
+    # 100-300 re-measured 2026-12-17, up and down agree; above: the 2026-12-16 sweep's shape, joined at 300
+    GAIN_TABLE = ((100, 1.0), (125, 1.24), (150, 1.47), (175, 1.71), (200, 1.96), (250, 2.44), (300, 2.95),
+                  (400, 4.0), (600, 6.0), (800, 8.0), (1000, 10.0), (1300, 13.0), (1590, 19.0))
 
     def __init__(self, fps=50):
         self.fps = fps
@@ -55,8 +58,6 @@ class CameraModel:
         return units / self.UNITS_PER_MS
 
     def gain_mult(self, value):
-        if value < 300:
-            return 1.0
         v, m = zip(*self.GAIN_TABLE)
         return float(np.interp(value, v, m))
 
@@ -69,8 +70,6 @@ class CameraModel:
         if mult <= 1.0:
             return 100
         v, m = zip(*self.GAIN_TABLE)
-        if mult <= m[0]:
-            return v[0]
         return int(math.ceil(np.interp(min(mult, m[-1]), m, v)))
 
 
@@ -170,8 +169,9 @@ class AutoExposure:
         total = min(max(total, self.min_ms), self.m.max_ms() * self.m.max_gain)
         new = self.plan(total, motion_px)
         e0, g0 = self.cur
-        if new == self.cur or (new[1] == g0 and abs(new[0] - e0) <= max(2, .03 * e0)):
-            return None
+        k0, k1 = self.m.ms(e0) * self.m.gain_mult(g0), self.m.ms(new[0]) * self.m.gain_mult(new[1])
+        if abs(new[0] - e0) <= max(2, .03 * e0) and abs(math.log(k1 / k0)) <= .03:
+            return None                             # not worth a change: neither blur nor brightness would show it
         self.cur = new
         self.pending_until = math.inf               # until sent() says when it takes effect
         return dict(exposure=new[0], analogue_gain=new[1])
@@ -218,9 +218,12 @@ class Controls:
             s = self.q.get()
             if s is None:
                 return
-            args = ['v4l2-ctl', '-d', self.device] + sum((['-c', f'{k}={int(v)}'] for k, v in s.items()), [])
+            kick = s.pop('kick', False)
+            args = lambda d: ['v4l2-ctl', '-d', self.device] + sum((['-c', f'{k}={int(v)}'] for k, v in d.items()), [])
             try:
-                subprocess.run(args, check=True, capture_output=True, timeout=2)
+                if kick:                  # the driver ignores a value it believes is already set (see the module text)
+                    subprocess.run(args({k: int(v) + 1 for k, v in s.items()}), check=True, capture_output=True, timeout=2)
+                subprocess.run(args(s), check=True, capture_output=True, timeout=2)
                 self.done(self.seq_now(), (int(s['exposure']), int(s['analogue_gain'])))
             except Exception:
                 self.errors += 1
@@ -248,7 +251,7 @@ class ExposureLoop:
             self.started = True
             e, g = self.ae.cur
             self.ae.pending_until = math.inf
-            self.controls.apply(dict(exposure=e, analogue_gain=g))
+            self.controls.apply(dict(exposure=e, analogue_gain=g, kick=True))
             return
         self.motion = self.meter.update(img)
         if self.auto:

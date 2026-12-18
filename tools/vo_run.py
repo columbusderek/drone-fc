@@ -9,6 +9,7 @@ left camera, world = the first frame), with inliers / tracks / keyframes, plus t
 compares it with the arm.
 """
 import argparse
+import csv
 import json
 import sys
 import time
@@ -46,9 +47,15 @@ def main():
     marks = [latest[k] for k in sorted(latest)]
     frames_dir = folder / run if (folder / run / 'frames.bin').exists() else folder
     rec = json.loads((frames_dir / 'record.json').read_text())
-    first_row_seq = rec.get('trimmed', {}).get('first_seq') or rec.get('first_seq') or 1
+    # The first row itself, not record.json's first_seq: that can be one frame late (2026-12-17, recording start).
+    with open(frames_dir / 'frames.csv', newline='') as f:
+        seqs = [int(r['seq']) for r in csv.DictReader(f)]
+    first_row_seq = seqs[0]
     s0 = a.from_seq or min(m['frame'] for m in marks)
     s1 = a.to_seq or max(m['frame'] for m in marks)
+    row0 = s0 - first_row_seq
+    if not 0 <= row0 < len(seqs) or seqs[row0] != s0:        # before the minutes of VO, not after
+        sys.exit(f'frames {s0}..{s1} not found in {frames_dir} (rows hold {seqs[0]}..{seqs[-1]})')
     cal = json.loads(Path(a.calib).read_text())
     rect = Rectifier(cal, rec.get('scale', 0.5))
     st = Settings()
@@ -63,7 +70,7 @@ def main():
     if photo:
         print(f'photometric: frames scaled by the logged exposure x gain ({len(set(exp.values()))} settings)', flush=True)
     rows, t0, lost = [], time.time(), 0
-    for seq, t, L, R in read_frames(frames_dir, start=s0 - first_row_seq, count=s1 - s0 + 1):
+    for seq, t, L, R in read_frames(frames_dir, start=row0, count=s1 - s0 + 1):
         if (seq - s0) % a.step:
             continue
         if photo and seq in exp:

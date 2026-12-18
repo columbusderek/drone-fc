@@ -100,6 +100,8 @@ def main():
     try:
         g.wait(20)
         res['defaults'] = dict(exposure=g.get('exposure'), analogue_gain=g.get('analogue_gain'), frame_rate=g.get('frame_rate'))
+        g.ctl(analogue_gain=300)     # at stream start the sensor is at ~x2 while the driver says 100: writing 100 does nothing
+        g.wait(5)
         black, black_noise = measure(g, exposure=1, analogue_gain=100)
         res['black'] = dict(mean=round(black, 2), noise=round(black_noise, 3))
         print(f"defaults {res['defaults']}; black level {black:.2f} (noise {black_noise:.2f})", flush=True)
@@ -120,7 +122,7 @@ def main():
         g.ctl(frame_rate=50, exposure=a.gain_exposure)
         g.wait(10)
         gains = []
-        for gv in [100, 150, 200, 300, 400, 600, 800, 1000, 1300, 1590]:
+        for gv in [100, 125, 150, 175, 200, 250, 300, 400, 600, 800, 1000, 1300, 1590]:
             m, s = measure(g, analogue_gain=gv)
             gains.append(dict(gain=gv, mean=round(m, 2), signal=round(m - black, 2), noise=round(s, 3)))
             print(f'  gain {gv:4d} (exposure {a.gain_exposure}): mean {m:6.2f}  signal {m - black:6.2f}  noise {s:.2f}', flush=True)

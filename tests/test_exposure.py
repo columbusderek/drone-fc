@@ -5,7 +5,7 @@ import unittest
 import cv2
 import numpy as np
 
-from p6v.exposure import AutoExposure, CameraModel, MotionMeter, Photometric
+from p6v.exposure import AutoExposure, CameraModel, ExposureLoop, MotionMeter, Photometric
 
 
 class SimCamera:
@@ -38,12 +38,14 @@ class Model(unittest.TestCase):
     def test_gain_table(self):
         m = CameraModel()
         self.assertEqual(m.gain_value(0.8), 100)
-        self.assertEqual(m.gain_value(1.2), 300)          # 101..299 are not used (200 is darker than 100)
-        for mult in (1.5, 2.5, 5.0, 9.0):
+        for mult in (1.2, 1.5, 2.5, 5.0, 9.0):
             v = m.gain_value(mult)
             self.assertGreaterEqual(m.gain_mult(v), mult - 1e-6)
             self.assertLess(m.gain_mult(v - 1), mult)
-        self.assertEqual(m.gain_value(20), 1590)
+        self.assertEqual(m.gain_value(25), 1590)
+        mults = [m.gain_mult(v) for v in range(100, 1591, 5)]
+        self.assertTrue(all(b > a for a, b in zip(mults, mults[1:])))
+        self.assertAlmostEqual(m.gain_mult(300) / m.gain_mult(100), 2.95, delta=.1)   # recordings: x3.0 (n 167)
         self.assertAlmostEqual(m.ms(m.units(9.48)), 9.48, places=1)
 
     def test_photometric_undoes_a_setting_change(self):
@@ -121,6 +123,37 @@ class Control(unittest.TestCase):
         self.assertLessEqual(len(sent), 1, sent)
         self.assertLess(img.mean(), 90)
         self.assertLess(np.percentile(img, 98), 254)          # within the deadband of 240, not clipped
+
+    def test_settles_at_any_light_even_if_the_gain_table_is_a_little_off(self):
+        """No limit cycle between gain values (2026-12-17: 1762 flips 100 <-> 300 in one run)."""
+        class Camera(SimCamera):
+            def frame(self, ae):
+                self.seq += 1
+                e, g = ae.setting(self.seq)
+                true = self.m.gain_mult(g) ** 1.08                 # up to 25 % more than the table says
+                return self.seq, np.clip(16 + self.light * self.m.ms(e) * true * self.texture, 0, 255).astype(np.uint8)
+        for light in (1.0, 2.0, 3.0, 3.8, 4.5, 8.0):
+            for motion in (0.0, 4.0, 10.0):
+                ae, cam = AutoExposure(self.m, target=90), Camera(light, self.m)
+                run(ae, cam, 120, motion)
+                n = 0
+                for _ in range(90):
+                    seq, img = cam.frame(ae)
+                    cmd = ae.update(seq, img, motion)
+                    if cmd:
+                        n += 1
+                        ae.sent(seq, (cmd['exposure'], cmd['analogue_gain']))
+                self.assertLessEqual(n, 1, (light, motion, ae.last))
+
+    def test_first_setting_after_a_stream_start_is_kicked(self):
+        class Fake:
+            def __init__(self): self.sent = []
+            def apply(self, s): self.sent.append(dict(s))
+        c = Fake()
+        loop = ExposureLoop(None, AutoExposure(self.m), auto=False, controls=c)
+        loop.frame(1, np.zeros((400, 640), np.uint8)); loop.frame(2, np.zeros((400, 640), np.uint8))
+        loop.restart(); loop.frame(3, np.zeros((400, 640), np.uint8))
+        self.assertEqual([s.get('kick') for s in c.sent], [True, True])
 
     def test_no_decision_on_frames_with_old_settings_and_hold(self):
         ae = AutoExposure(self.m, target=90)
