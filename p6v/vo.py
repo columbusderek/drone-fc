@@ -34,12 +34,24 @@ class Settings:
     max_disp_px: float = 420.0           # ~0.17 m: at bench range the eyes see the surface ~30 deg apart
     min_ncc: float = .7                  # (2026-12-16 recording: .85 kept 7 % of corners at 0.25 m)
     unique_ratio: float = .95            # second-best peak (outside +-2 px) must be below ratio * best
+    # Optional: keep a disparity only if its neighbours agree (look-alike keyboard keys matched to the wrong key read
+    # 0.25 m as up to 1.8 m). Off: it helps where points are plenty and hurts where they are few (2026-12-18, stops
+    # 2-4 of three recordings from three starts each, docs/FOLLOW_UP.md). 4 neighbours, floor 80 was the best tried.
+    support_k: int = 8                   # nearest points asked ...
+    support_min: int = 0                 # ... how many must agree (0: off)
+    support_tol: float = .12             # ... within this share of the disparity (at least 4 px)
+    support_floor: int = 0               # ... and only while at least this many are left; else none is dropped
     overlap_margin: float = .85          # corners only where the right eye can see: x > margin * low disparity
     klt_win: int = 21
     klt_levels: int = 4
     fb_px: float = 1.0                   # forward-backward KLT error allowed
     ransac_px: float = 1.5
     min_inliers: int = 40
+    # Fewer points than min_inliers still give a pose when nearly all of them agree; the frame is then marked `low`
+    # (2026-12-18: dark bench the eyes hardly shared, 466 frames in a row given up with ~30 good points).
+    low_inliers: int = 15                # (>= min_inliers: off)
+    low_share: float = .7                # ... share of the tracks that must agree
+    kf_gap: int = 5                      # frames between keyframes asked for only because points are few
     kf_keep: float = .6                  # new keyframe when live tracks or inliers fall below this share of the
     kf_min: int = 60                     # keyframe's own points, or below kf_min; and only once the image has moved
     kf_move_px: float = 8.0              # median track displacement since the keyframe
@@ -52,6 +64,7 @@ class Settings:
     # helps a little at every speed; holding keyframes back and weighting by speed did not (worse at 1x/2x, fail the
     # rendered sweep), so they are off. Frames were not blurred at those speeds (sharpness follows the scene).
     predict: bool = True                 # constant-velocity prediction as KLT and PnP starting guess
+    coast: int = 5                       # lost frames in a row over which the last motion is carried on (0: stand still)
     fast_px: float = float('inf')        # image speed (px/frame) above which keyframes wait (off)
     kf_must: int = 80                    # ... unless the live tracks fall below this
     speed_sigma: bool = False            # bundle adjustment trusts a sighting less by max(1, speed / fast_px)
@@ -65,6 +78,7 @@ class Frame:
     keyframe: bool
     ok: bool = True
     note: str = ''
+    low: bool = False                    # pose from few points: do not lean on it
 
 
 @dataclass
@@ -121,6 +135,7 @@ class StereoVO:
         self.ba_log = []
         self.vel = np.eye(4)                     # last frame-to-frame motion (camera frame), for the prediction
         self.speed = 0.0                         # median track motion of the last frame, px
+        self.lost = 0                            # lost frames in a row
         self.held = 0                            # frames a keyframe was held back for fast motion
 
     # ------------------------------------------------------------ stereo points
@@ -195,6 +210,19 @@ class StereoVO:
             d[k] = x - xr
         return d
 
+    def supported(self, pts, d, ref_pts, ref_d):
+        """Which disparities d at pts agree with enough of their nearest reference points (each point is its own
+        nearest one and does not count)."""
+        s = self.s
+        if not s.support_min or len(pts) == 0:
+            return np.ones(len(pts), bool)
+        if len(ref_pts) <= s.support_k:
+            return np.zeros(len(pts), bool)
+        dist = np.linalg.norm(pts[:, None] - ref_pts[None], axis=2)
+        near = np.argsort(dist, axis=1)[:, 1:s.support_k + 1]
+        tol = np.maximum(4.0, s.support_tol * d)[:, None]
+        return (np.abs(ref_d[near] - d[:, None]) < tol).sum(1) >= s.support_min
+
     def triangulate(self, pts, d):
         f, cx, cy = self.K[0, 0], self.K[0, 2], self.K[1, 2]
         z = f * self.b / d
@@ -220,6 +248,14 @@ class StereoVO:
         d = self.match_right(L, R, pts) if len(pts) else np.zeros(0)
         ok = np.isfinite(d) & (d > 0)
         pts, d = pts[ok], d[ok]
+        if s.support_min:
+            o = np.flatnonzero(np.isfinite(d_old))
+            ref_p, ref_d = np.vstack([pts, self.tr_uv[o]]), np.r_[d, d_old[o]]
+            good = self.supported(ref_p, ref_d, ref_p, ref_d)
+            if good.sum() < s.support_floor:     # starved: a few wrong points cost less than too few points
+                good[:] = True
+            d_old[o[~good[len(pts):]]] = np.nan
+            pts, d = pts[good[:len(pts)]], d[good[:len(d)]]
         P = self.triangulate(pts, d)
         keep = (P[:, 2] < s.max_depth_m) & (P[:, 2] > .05)
         pts, d, P = pts[keep], d[keep], P[keep]
@@ -297,13 +333,15 @@ class StereoVO:
     def pose(self, P, uv, T_cw_guess):
         """World points -> T_cw of this frame, and which points fit (reprojection within 2 x ransac_px)."""
         s = self.s
-        if len(P) < s.min_inliers:
+        least = min(s.min_inliers, s.low_inliers)
+        if len(P) < least:
             return None, np.zeros(len(P), bool)
         rv0, tv0 = cv2.Rodrigues(T_cw_guess[:3, :3])[0], T_cw_guess[:3, 3].reshape(3, 1)
         ok, rv, tv, inl = cv2.solvePnPRansac(P, uv, self.K, None, rv0.copy(), tv0.copy(), useExtrinsicGuess=True,
                                              iterationsCount=200, reprojectionError=s.ransac_px, confidence=.999,
                                              flags=cv2.SOLVEPNP_ITERATIVE)
-        if not ok or inl is None or len(inl) < s.min_inliers:
+        if not ok or inl is None or len(inl) < least or \
+                (len(inl) < s.min_inliers and len(inl) < s.low_share * len(P)):
             return None, np.zeros(len(P), bool)
         inl = inl.ravel()
         rv, tv = cv2.solvePnPRefineLM(P[inl], uv[inl], self.K, None, rv, tv)
@@ -335,8 +373,13 @@ class StereoVO:
         T_cw, fit = self.pose(self.X[self.tr_id], self.tr_uv.astype(np.float64), T_cw_pred)
         if T_cw is None:
             ok_pose, note = False, f'pose lost ({len(self.tr_id)} tracks): kept the last pose'
-            self.vel = np.eye(4)
+            self.lost += 1
+            if self.lost <= s.coast:             # new points are placed from this pose: standing still would bend the path
+                self.T = T_pred
+            else:
+                self.vel = np.eye(4)
         else:
+            self.lost = 0
             T_new = geom.inv(T_cw)
             self.vel = geom.inv(self.T) @ T_new
             self.T = T_new
@@ -348,19 +391,21 @@ class StereoVO:
         j = np.searchsorted(self.kf_ids, self.tr_id)
         moved = np.median(np.linalg.norm(self.tr_uv - self.kf_uv[j], axis=1)) if live else np.inf
         weak = live < max(s.kf_min, s.kf_keep * n0)
-        new = not ok_pose or (weak and moved > s.kf_move_px) or n_in < s.min_inliers + 10
+        few = n_in < s.min_inliers + 10 and self.n - self.kfs[-1]['frame'] >= s.kf_gap
+        new = not ok_pose or (weak and moved > s.kf_move_px) or few
         if new and ok_pose and self.speed > s.fast_px and live >= s.kf_must and n_in >= s.kf_must:
             new = False                          # wait for the motion to ease: blurred frames make poor points
             self.held += 1
         if new:
             self.keyframe(L, R)
-        return Frame(self.T.copy(), n_in, live, new, ok_pose, note)
+        return Frame(self.T.copy(), n_in, live, new, ok_pose, note, ok_pose and n_in < s.min_inliers)
 
 
 def save_trajectory(path, rows, meta):
     """rows: (seq, t, Frame). Poses as 12 numbers (top 3 rows of T_world_cam, rectified left camera)."""
     out = dict(meta, frames=[dict(seq=int(q), t=float(t), T=np.round(f.T_world_cam[:3].ravel(), 7).tolist(),
                                   inliers=int(f.inliers), tracks=int(f.tracks), kf=bool(f.keyframe), ok=bool(f.ok),
+                                  **({'low': True} if f.low else {}),
                                   **({'note': f.note} if f.note else {})) for q, t, f in rows])
     with open(path, 'w') as fh:
         json.dump(out, fh)
