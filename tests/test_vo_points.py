@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from p6v import geom
 from p6v.vo import Settings, StereoVO
+from tests.test_vo import Plane, look_down
 
 K = np.array([[467.5, 0, 319.5], [0, 467.5, 199.5], [0, 0, 1.]])
 
@@ -28,6 +29,31 @@ class Support(unittest.TestCase):
     def test_off(self):
         vo = StereoVO(K, .15, Settings(support_min=0))
         self.assertTrue(vo.supported(self.pts, self.d, self.pts, self.d).all())
+
+
+class NearPoints(unittest.TestCase):
+    def match(self, height, **kw):
+        plane, rng = Plane(), np.random.default_rng(1)
+        T = look_down(0, 0, height)
+        L, R = plane.view(T, rng), plane.view(T @ geom.make_T(np.eye(3), [.15, 0, 0]), rng)
+        vo = StereoVO(K, .15, Settings(**kw))
+        d = vo.match_right(L, R, vo.corners(L))
+        return int(np.isfinite(d).sum()), vo.too_close
+
+    def test_near_bench_is_too_close_not_far(self):
+        kept, near = self.match(.3)
+        self.assertGreater(near, 100)
+        self.assertLess(kept, .02 * near)
+
+    def test_bench_beyond_the_limit_is_kept(self):
+        kept, near = self.match(.6)
+        self.assertGreater(kept, 100)
+        self.assertLess(near, .02 * kept)
+
+    def test_no_limit(self):
+        kept, near = self.match(.3, min_depth_m=0)
+        self.assertGreater(kept, 100)
+        self.assertEqual(near, 0)
 
 
 class FewPoints(unittest.TestCase):

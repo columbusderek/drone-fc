@@ -32,6 +32,9 @@ class Settings:
     patch: int = 11                      # stereo matching window (px, odd)
     min_disp_px: float = 4.0             # ~17 m at f 467 px, b 0.15 m
     max_disp_px: float = 420.0           # ~0.17 m: at bench range the eyes see the surface ~30 deg apart
+    min_depth_m: float = .4              # nearer points are not used (the drone stays >= 0.5 m away; 0: no limit)
+    near_search: bool = True             # ... but still searched for, so that a near point is recognised as near and
+                                         # dropped instead of taking a look-alike farther away
     min_ncc: float = .7                  # (2026-12-16 recording: .85 kept 7 % of corners at 0.25 m)
     unique_ratio: float = .95            # second-best peak (outside +-2 px) must be below ratio * best
     # Optional: keep a disparity only if its neighbours agree (look-alike keyboard keys matched to the wrong key read
@@ -131,6 +134,7 @@ class StereoVO:
         self.kfs = []                            # dict(T_wc, ids, uv, ur, frame)
         self.prev = None
         self.low_disp = None
+        self.too_close = 0                       # points the last match_right found nearer than min_depth_m
         self.n = 0
         self.ba_log = []
         self.vel = np.eye(4)                     # last frame-to-frame motion (camera frame), for the prediction
@@ -173,11 +177,14 @@ class StereoVO:
         hp = p // 2
         h, w = L.shape
         d = np.full(len(pts), np.nan)
+        near = self.K[0, 0] * self.b / s.min_depth_m if s.min_depth_m > 0 else np.inf     # disparity at min_depth_m
+        max_disp = s.max_disp_px if s.near_search else min(s.max_disp_px, near)
+        self.too_close = 0
         Lf, Rf = L.astype(np.float32), R.astype(np.float32)
         for k, (x, y) in enumerate(pts):
             if y - hp < 0 or y + hp > h - 1 or x - hp < 0 or x + hp > w - 1:
                 continue
-            dmax = min(s.max_disp_px, x - hp)
+            dmax = min(max_disp, x - hp)
             nc = int(dmax - s.min_disp_px) + 1
             if nc < 5:
                 continue
@@ -197,7 +204,7 @@ class StereoVO:
             den = c[j - 1] - 2 * best + c[j + 1]
             xr = x0 + j + (.5 * (c[j - 1] - c[j + 1]) / den if den < 0 else 0.0)
             # left-right: the right patch, searched along the left row over the disparity range, lands on x
-            lmax = min(s.max_disp_px, w - 1 - hp - xr)
+            lmax = min(max_disp, w - 1 - hp - xr)
             n2 = int(lmax - s.min_disp_px) + 1
             if n2 < 5:
                 continue
@@ -206,6 +213,9 @@ class StereoVO:
             c2 = cv2.matchTemplate(cv2.getRectSubPix(Lf, (n2 + p - 1, p), (float(l0 + (n2 - 1) / 2), float(y))), rt,
                                    cv2.TM_CCOEFF_NORMED).ravel()
             if abs(l0 + int(np.argmax(c2)) - x) > 1.5:
+                continue
+            if x - xr > near:
+                self.too_close += 1
                 continue
             d[k] = x - xr
         return d

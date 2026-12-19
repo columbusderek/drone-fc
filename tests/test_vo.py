@@ -54,7 +54,7 @@ def look_down(x, y, z, yaw=0., tilt=0.):
 class VO(unittest.TestCase):
     def run_path(self, poses, **settings):
         plane, rng = Plane(), np.random.default_rng(1)
-        vo = StereoVO(K, B, Settings(**settings))
+        vo = StereoVO(K, B, Settings(**{'min_depth_m': 0, **settings}))     # these benches are 0.3 m away
         T_rl = geom.make_T(np.eye(3), [-B, 0, 0])               # right camera sits +B along the left camera's x
         est, path = [], 0.0
         for k, T in enumerate(poses):
@@ -87,6 +87,15 @@ class VO(unittest.TestCase):
     def sweep(self, n):
         return [look_down(.3 * np.sin(2 * np.pi * k / n), .1 * np.sin(np.pi * k / n), .3,
                           yaw=.3 * np.sin(2 * np.pi * k / n), tilt=.1 * np.sin(2 * np.pi * k / n)) for k in range(n + 1)]
+
+    def test_farther_scene_with_the_distance_limit(self):
+        """0.75 m away with the default 0.4 m limit on: the limit takes nothing VO needs."""
+        n = 60
+        poses = [look_down(.12 * np.sin(np.pi * k / n), .06 * k / n, .75, yaw=.2 * k / n) for k in range(n + 1)]
+        err, rot, path, vo = self.run_path(poses, min_depth_m=Settings().min_depth_m)
+        print(f'0.75 m: path {path * 1000:.0f} mm, end error {err[-1] * 1000:.2f} mm, rot max {rot.max():.3f} deg')
+        self.assertLess(err[-1] / path, .01)
+        self.assertLess(rot.max(), .5)
 
     def test_fast_sweep(self):
         """The sweep 3x faster (up to ~35 px/frame of image motion, no blur): tracking and pose hold."""

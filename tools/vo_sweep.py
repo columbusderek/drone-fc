@@ -29,16 +29,16 @@ def job(a):
         f=vo.process(*rect(L,R)); lost+=not f.ok; c=0 if f.ok else c+1; longest=max(longest,c)
         if q in fr: T[q]=f.T_world_cam.copy()
     e=[]
-    for i in (0,1):
+    for i in range(len(fr)-1):
         M=rect.to_left(np.linalg.inv(T[fr[i]])@T[fr[i+1]]); A=np.array(TR[run]['legs'][i]); e.append((1000*float(np.linalg.norm(M[:3,3]-A[:3,3])),ang(M[:3,:3].T@A[:3,:3])))
     return kv,run,off,lost,longest,e
 if __name__=='__main__':
     J=[(kv,r,o) for kv in sys.argv[3:] for r in TR for o in (0,40,80)]; t0=time.time()
-    with Pool(6) as p: out=p.map(job,J,chunksize=1)
+    with Pool(int(os.environ.get("SWEEP_PROCS", 6))) as p: out=p.map(job,J,chunksize=1)
     json.dump(out,open(sys.argv[2],'w')); print('%.0f s'%(time.time()-t0))
     for kv in sys.argv[3:]:
         print(kv or '(default)'); al=[]
         for r in TR:
             o=[x for x in out if x[0]==kv and x[1]==r]; al+=[x[5] for x in o]
-            print('   %s lost %s longest %s | 2>3 mm %s deg %s | 3>4 mm %s deg %s'%(r[-15:],[x[3] for x in o],[x[4] for x in o],*[[round(x[5][i][j],1) for x in o] for i in (0,1) for j in (0,1)]))
-        al=np.array(al); print('   MEDIAN 2>3 %.0f mm %.1f deg, 3>4 %.0f mm %.1f deg; worst %.0f mm %.1f deg'%(*np.median(al[:,0],0),*np.median(al[:,1],0),*al.max((0,1))))
+            print('   %s lost %s longest %s'%(r[-15:],[x[3] for x in o],[x[4] for x in o]),*['| leg %d mm %s deg %s'%(i+1,*[[round(x[5][i][j],1) for x in o] for j in (0,1)]) for i in range(len(o[0][5]))])
+        al=np.array(al); print('   MEDIAN',', '.join('leg %d %.1f mm %.1f deg'%(i+1,*np.median(al[:,i],0)) for i in range(al.shape[1])),'; worst %.0f mm %.1f deg'%tuple(al.max((0,1))))
