@@ -15,6 +15,8 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from p6v.vo import Rectifier, Settings, StereoVO, save_trajectory  # noqa: E402
 from p6v.vo_record import read_frames, read_settings  # noqa: E402
@@ -33,6 +35,7 @@ def main():
     ap.add_argument('--step', type=int, default=1,
                     help='use every Nth frame: N x faster motion between frames (simulated faster flight)')
     ap.add_argument('--tag', default='', help='suffix for the output file (vo_<run><tag>.json)')
+    ap.add_argument('--engine', choices=['ours', 'cuvslam'], default='ours', help='cuvslam: NVIDIA cuVSLAM (p6v/cuvslam_vo.py)')
     ap.add_argument('--no-photometric', action='store_true',
                     help='do not scale frames by the logged exposure x gain (recordings with auto exposure)')
     ap.add_argument('--calib', default=str(ROOT / 'configs' / 'stereo_calibration.json'))
@@ -58,13 +61,15 @@ def main():
         sys.exit(f'frames {s0}..{s1} not found in {frames_dir} (rows hold {seqs[0]}..{seqs[-1]})')
     cal = json.loads(Path(a.calib).read_text())
     rect = Rectifier(cal, rec.get('scale', 0.5))
-    st = Settings()
+    if a.engine == 'cuvslam':
+        from p6v import cuvslam_vo
+    st = cuvslam_vo.Settings() if a.engine == 'cuvslam' else Settings()
     for kv in a.set:
         k, v = kv.split('=', 1)
         cur = getattr(st, k)
         setattr(st, k, eval(v) if isinstance(cur, tuple) else bool(float(v)) if isinstance(cur, bool)
                 else type(cur)(float(v)))
-    vo = StereoVO(rect.K, rect.baseline, st)
+    vo = cuvslam_vo.CuVSLAM(rect.K, rect.baseline, rect.size, st) if a.engine == 'cuvslam' else StereoVO(rect.K, rect.baseline, st)
     exp = {} if a.no_photometric else read_settings(frames_dir)
     photo = Photometric() if exp else None
     if photo:
@@ -88,9 +93,12 @@ def main():
     out = folder / f'vo_{run}{a.tag}.json'
     save_trajectory(out, rows, dict(run=run, folder=str(folder), frames_dir=str(frames_dir), seqs=[s0, s1], step=a.step,
                                     calibration=a.calib, calibration_created=cal.get('created'),
-                                    R1=cal['rectification']['R1'], settings=st.__dict__, marks=marks,
+                                    engine=a.engine, R1=cal['rectification']['R1'], settings=st.__dict__, marks=marks,
                                     seconds=round(time.time() - t0, 1), photometric=bool(photo)))
     print(f'{len(rows)} frames ({s0}..{s1}) in {time.time() - t0:.0f} s, {n_kf} keyframes, {lost} lost; wrote {out}')
+    if a.engine == 'cuvslam':
+        ms = np.array(vo.ms[50:] or vo.ms)
+        print(f'cuVSLAM call: median {np.median(ms):.1f} ms, 99 % under {np.percentile(ms, 99):.1f} ms, longest {ms.max():.1f} ms')
 
 
 if __name__ == '__main__':
