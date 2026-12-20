@@ -629,6 +629,11 @@ The S5/S6 runs reach the damped vision block, so they get a service loop and nev
     in the order 5V, RX, TX, SCL, SDA, GND, with no PPS pin, and its UART defaults to 115200 (the
     driver tries 115200 and 38400 before UBX set-up). **Decided 2026-12-15: J_GPS is a GH-6 in the
     module's order** (plugs straight in), PPS on its own pad.
+12. **Beam IMU for vision (from the vision review, 2026-12-20, FC_FIRMWARE.md V2/V3).** The vision block is on
+    dampers, so the FC's IMU cannot serve camera + IMU fusion: an IMU fixed to the camera beam is needed for D9
+    (EuRoC: the IMU cut the VO error by about 40 %). Proposed: a BMI088 on the beam instead of the MPU-6050, read by the Pico with
+    the frame edges and sent to the Jetson; J_SYNC (USART3/I2C4, FSYNC) stays as designed and as the fallback.
+    No change to rev A. Not blocking.
 
 ---
 

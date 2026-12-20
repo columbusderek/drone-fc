@@ -2,7 +2,7 @@
 
 Source of truth for the design: "Drone design" tab of
 https://claude.ai/artifact/K25BQRCGFXitFj7pCeSkas. This file is how the firmware implements it.
-Safety rules: [../AGENTS.md](../AGENTS.md). Last updated 2026-12-06.
+Safety rules: [../AGENTS.md](../AGENTS.md). Last updated 2026-12-20 (review findings from the vision side, end of file).
 
 ## Layers
 
@@ -99,6 +99,7 @@ in rad/s.
 | Motor fault | commanded > 20 % but < 15 Hz, or Hz/cmd < 25 % of the other motors' median, for 80 ms | disarm |
 | Low battery | filtered pack < 3.5 V/cell warn, < 3.3 V/cell critical | warn (land mode later) |
 | Jetson heartbeat loss | (not yet) | drop vision from the estimator; never disarm |
+| Vision running but wrong | (not yet, finding V5 below) | to be decided: GPS hold or pilot outdoors, land or pilot without GPS |
 
 After any failsafe disarm the arm switch must be cycled.
 
@@ -162,3 +163,22 @@ hover-and-gentle flying.
 | D7 Tethered | stand/tether, rate then angle | 60 s stable tethered hover, no saturation/vibration issue | Not started. Props on only with Derek present |
 | D8 First free flight | angle mode, open field, registered, Remote ID | three clean flights | Not started |
 | D9 Autonomy | altitude hold, GPS position hold, Jetson VIO, obstacle stop | — | Not started |
+
+## Review from the vision side (2026-12-20)
+
+Review of this repo against the VO tests in `parol6-generic` (its `docs/FOLLOW_UP.md`, 2026-12-20: room routes on the
+arm, and four EuRoC drone flights). Checked at the time: PC build clean, `ctest` 25/25, `fc_sim all` 11/11. Nothing
+here is implemented yet; each item needs Derek's decision before work starts. Findings V2 and V3 are hardware and
+are also listed in FC_HARDWARE.md section 7.
+
+| # | Finding | Proposed action | Blocks |
+|---|---|---|---|
+| V1 | **Below `throttle_low` (5 %) the rate PIDs are held at zero, also in the air.** A fast descent or a throttle chop in flight leaves the quad without attitude control and it can tumble. The rule is meant for the ground only. | Hold the PIDs at zero only until the first take-off of the arming (latch "airborne" once throttle has been above a take-off level), or keep control at low throttle ("air mode"). Touches the armed path: its own change, unit tests and sim scenario (throttle chop at height), reviewed on its own. | D7 tether |
+| V2 | **The vision block is on dampers, apart from the stack, so the FC's BMI088 does not move rigidly with the cameras.** Camera + IMU fusion needs an IMU fixed to the camera beam. On EuRoC the IMU cut the error by about 40 % (cuVSLAM: 0.098 m without, 0.056 m with, mean of four flights). | Make the beam IMU a requirement for D9 (it is planned as Wave 2). Consider a BMI088 on the beam rather than the MPU-6050: same part and driver as the FC. | D9 |
+| V3 | **Where the beam IMU's data goes is still open** (PROJECT_CONTEXT: "IMU sync method"). | Beam IMU and frame edges into the Pico, timestamped there, to the Jetson; not through the FC, so its 921600 link and loop carry no high-rate VO data. The FC keeps its own frame-sync capture (TIM5_CH4) to put the Jetson's results on its clock. J_SYNC's IMU lines stay as the fallback. | D9 |
+| V4 | **Vision can be badly wrong without saying so.** Our VO and cuVSLAM both reported 0 lost frames while metres off (a covered view, and one room where cuVSLAM failed). | The planned position estimator gates each ODOMETRY update against its own prediction (innovation test) instead of trusting the sent quality; compensates the 20-30 ms delay (state buffer, measurement applied at its frame time); handles the reset counter. Add a sim scenario with a vision jump and a slow vision drift. | D9 |
+| V5 | **No action is defined for vision that runs but is wrong** (heartbeat loss is covered: drop vision, never disarm). | Decide the action when V4 rejects vision for longer than a set time: GPS position hold or pilot outdoors; land or hand back to the pilot without GPS. Row added to the failsafe table above. | D9 |
+
+Smaller: the link budget is fine (ODOMETRY at 50 Hz and OBSTACLE_DISTANCE at 10 Hz use under a fifth of 921600 baud);
+the deadcat frame and the stack mounting suit the cameras.
+
