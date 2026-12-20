@@ -1,0 +1,182 @@
+"""Score a VO engine on EuRoC MAV drone flights (public dataset, ETH Zurich, doi 10.3929/ethz-b-000690084).
+
+  python3 tools/euroc_score.py ~/parol6/data/euroc/V1_02_medium.zip --engine ours [--set max_depth_m=12] [--count N]
+  engines: ours | cu (cuVSLAM stereo) | cu_imu (cuVSLAM stereo + IMU), see p6v/cuvslam_vo.py
+  --nvidia DIR: NVIDIA's recalibration (re_sensor_cam0/cam1/imu0.yaml) instead of the dataset's own
+
+Error: rms position difference to the laser tracker / Vicon truth after the best turn + shift (no scaling) of the whole
+path, the usual "ATE". (The file also has drift per 5 m; not to be used yet: it reads 1.5-3 % for every engine, likely a
+fixed turn of 1-2 deg between the truth's camera and the real one, not settled.) Pictures are read straight from the zip. Writes <zip>_<tag>.json.
+"""
+import argparse
+import csv
+import io
+import json
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from p6v import geom  # noqa: E402
+
+
+def quat_R(w, x, y, z):
+    w, x, y, z = np.array([w, x, y, z], float) / np.linalg.norm([w, x, y, z])
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def align(P, Q):
+    """Turn and shift (no scale) that lays points P on Q best."""
+    p, q = P.mean(0), Q.mean(0)
+    U, _, Vt = np.linalg.svd((Q - q).T @ (P - p))
+    R = U @ np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]) @ Vt
+    return R, q - R @ p
+
+
+def score(t, T, gt_t, gt_T, step_m=5.0):
+    """T: world <- camera per picture, gt_T: truth world <- camera at gt_t. Times in s."""
+    i = np.clip(np.searchsorted(gt_t, t), 1, len(gt_t) - 1)
+    i = np.where(np.abs(gt_t[i - 1] - t) < np.abs(gt_t[i] - t), i - 1, i)
+    k = np.abs(gt_t[i] - t) < .01                                      # truth runs at 200 Hz
+    T, G, t = T[k], gt_T[i[k]], t[k]
+    R, s = align(T[:, :3, 3], G[:, :3, 3])
+    e = np.linalg.norm(T[:, :3, 3] @ R.T + s - G[:, :3, 3], axis=1)
+    way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(G[:, :3, 3], axis=0), axis=1))]
+    d = []
+    for a in range(0, len(T), 20):
+        b = int(np.searchsorted(way, way[a] + step_m))
+        if b < len(T):
+            D = geom.inv(geom.inv(G[a]) @ G[b]) @ (geom.inv(T[a]) @ T[b])
+            d.append((np.linalg.norm(D[:3, 3]), np.degrees(geom.rotation_angle(D[:3, :3]))))
+    d = np.array(d) if d else np.full((1, 2), np.nan)
+    return dict(ate_m=float(np.sqrt((e ** 2).mean())), max_m=float(e.max()), path_m=float(way[-1]), frames=int(len(T)),
+                drift_pct=float(100 * np.median(d[:, 0]) / step_m), turn_deg_per_m=float(np.median(d[:, 1]) / step_m))
+
+
+class Level:
+    """Evens out brightness jumps from the pictures alone (no exposure log here): each pair is scaled so that the left
+    picture agrees with the one before (median ratio on a coarse copy); the total gain leaks back to 1 over tau."""
+
+    def __init__(self, tau=100):
+        self.tau, self.prev, self.k = tau, None, 1.0
+
+    def __call__(self, L, R):
+        small = cv2.resize(L, None, fx=1 / 16, fy=1 / 16, interpolation=cv2.INTER_AREA).astype(np.float32)
+        if self.prev is not None:
+            ok = (small > 15) & (small < 240) & (self.prev > 15) & (self.prev < 240)
+            if ok.sum() > 100:
+                self.k *= float(np.median(self.prev[ok] / small[ok]))
+        self.k, self.prev = float(np.clip(self.k ** (1 - 1 / self.tau), .25, 4)), small
+        return tuple(np.clip(i * self.k, 0, 255).astype(np.uint8) for i in (L, R))
+
+
+def main():
+    import yaml                                                        # Jetson only; the tests need just score()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('zip'); ap.add_argument('--engine', choices=['ours', 'cu', 'cu_imu'], default='ours')
+    ap.add_argument('--set', action='append', default=[]); ap.add_argument('--nvidia')
+    ap.add_argument('--level', action='store_true', help='even out brightness jumps between pictures')
+    ap.add_argument('--start', type=int, default=0); ap.add_argument('--count', type=int)
+    ap.add_argument('--tag', default='')
+    a = ap.parse_args()
+    z = zipfile.ZipFile(a.zip)
+    rd = lambda n: z.read(n).decode()
+    rows = lambda n: [r for r in csv.reader(io.StringIO(rd(n))) if r and not r[0].startswith('#')]
+    sens = {s: yaml.safe_load(rd(f'mav0/{s}/sensor.yaml').replace('%YAML:1.0', '')) for s in ('cam0', 'cam1', 'imu0')}
+    M = lambda c: np.array(c['T_BS']['data'], float).reshape(4, 4)
+    TB0 = M(sens['cam0'])                                              # body (IMU) <- cam0, for the truth
+    T01, T0I, cal = geom.inv(TB0) @ M(sens['cam1']), geom.inv(TB0) @ M(sens['imu0']), sens
+    if a.nvidia:                                                       # theirs are given in cam0, fisheye model
+        cal = {s: yaml.safe_load((Path(a.nvidia) / f're_sensor_{s}.yaml').read_text()) for s in sens}
+        T01, T0I = M(cal['cam1']), M(cal['imu0'])
+    size = tuple(cal['cam0']['resolution'])
+    K = [np.array([[f, 0, u], [0, g, v], [0, 0, 1.]]) for f, g, u, v in (cal[c]['intrinsics'] for c in ('cam0', 'cam1'))]
+    D = [np.array(cal[c]['distortion_coefficients'], float) for c in ('cam0', 'cam1')]
+    r1 = {int(r[0]): r[1].strip() for r in rows('mav0/cam1/data.csv')}
+    pics = [(int(r[0]), r[1].strip(), r1[int(r[0])]) for r in rows('mav0/cam0/data.csv') if int(r[0]) in r1]
+    pics = pics[a.start:][:a.count]
+    C = geom.make_T(np.eye(3))                                         # cam0 <- camera the engine reports
+    imu = []
+    if a.engine == 'ours':
+        from p6v.vo import Settings, StereoVO
+        st = Settings()
+        for kv in a.set:
+            k, v = kv.split('=', 1)
+            cur = getattr(st, k)
+            setattr(st, k, bool(float(v)) if isinstance(cur, bool) else type(cur)(float(v)))
+        X = geom.inv(T01)
+        sr = cv2.fisheye.stereoRectify if a.nvidia else cv2.stereoRectify
+        und = cv2.fisheye.initUndistortRectifyMap if a.nvidia else cv2.initUndistortRectifyMap
+        o = (sr(K[0], D[0], K[1], D[1], size, X[:3, :3], X[:3, 3], flags=cv2.CALIB_ZERO_DISPARITY, balance=0.) if a.nvidia
+             else sr(K[0], D[0], K[1], D[1], size, X[:3, :3], X[:3, 3], flags=cv2.CALIB_ZERO_DISPARITY, alpha=0))
+        R1, R2, P1, P2 = o[:4]
+        maps = [und(k, d, R, P[:3, :3], size, cv2.CV_32FC1) for k, d, R, P in zip(K, D, (R1, R2), (P1, P2))]
+        C = geom.make_T(R1.T)
+        vo = StereoVO(P1[:3, :3], -P2[0, 3] / P2[0, 0], st)
+        info = dict(f=P1[0, 0], baseline=-P2[0, 3] / P2[0, 0], settings=a.set)
+
+        def step(t, L, R):
+            f = vo.process(*(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)))
+            return f.T_world_cam, f.ok
+    else:
+        from p6v.cuvslam_vo import load
+        cu = load()
+        from scipy.spatial.transform import Rotation
+        pose = lambda T: cu.Pose(rotation=Rotation.from_matrix(T[:3, :3]).as_quat(), translation=T[:3, 3])
+        dist = lambda d: (cu.Distortion(cu.Distortion.Model.Fisheye, list(d)) if a.nvidia
+                          else cu.Distortion(cu.Distortion.Model.Brown, [d[0], d[1], 0., d[2], d[3]]))
+        cams = [cu.Camera(size=size, principal=(k[0, 2], k[1, 2]), focal=(k[0, 0], k[1, 1]), rig_from_camera=pose(T),
+                          distortion=dist(d)) for k, d, T in zip(K, D, (np.eye(4), T01))]
+        c, inertial = cal['imu0'], a.engine == 'cu_imu'
+        ic = cu.ImuCalibration(rig_from_imu=pose(T0I), frequency=c['rate_hz'],
+                               **{k: c[k] for k in ('gyroscope_noise_density', 'gyroscope_random_walk',
+                                                    'accelerometer_noise_density', 'accelerometer_random_walk')})
+        mode = cu.Tracker.OdometryMode.Inertial if inertial else cu.Tracker.OdometryMode.Multicamera
+        tr = cu.Tracker(cu.Rig(cameras=cams, imus=[ic] if inertial else []),
+                        cu.Tracker.OdometryConfig(async_sba=False, rectified_stereo_camera=False, odometry_mode=mode))
+        if inertial:
+            imu = [(int(r[0]), np.array(r[1:7], float)) for r in rows('mav0/imu0/data.csv')]
+            imu = [m for m in imu if pics[0][0] <= m[0]]
+        info, last = {}, [np.eye(4)]
+
+        def step(t, L, R):
+            while imu and imu[0][0] <= t:
+                ts, v = imu.pop(0)
+                m = cu.ImuMeasurement()
+                m.timestamp_ns, m.angular_velocities, m.linear_accelerations = ts, v[:3], v[3:]
+                tr.register_imu_measurement(0, m)
+            p = tr.track(t, [L, R])[0].world_from_rig
+            if p is not None:
+                last[0] = geom.make_T(Rotation.from_quat(p.pose.rotation).as_matrix(), p.pose.translation)
+            return last[0], p is not None
+    ts, Ts, lost, ms = [], [], 0, []
+    level = Level() if a.level else lambda L, R: (L, R)
+    rdimg = lambda c, n: cv2.imdecode(np.frombuffer(z.read(f'mav0/{c}/data/{n}'), np.uint8), cv2.IMREAD_GRAYSCALE)
+    for n, (t, l, r) in enumerate(pics):
+        L, R = rdimg('cam0', l), rdimg('cam1', r)
+        t0 = time.perf_counter()
+        T, ok = step(t, *level(L, R))
+        ms.append(1000 * (time.perf_counter() - t0))
+        lost += not ok
+        ts.append(t); Ts.append(T @ geom.inv(C))
+        if n % 500 == 499:
+            print(f'  {n + 1}/{len(pics)}', flush=True)
+    g = np.array([r[:8] for r in rows('mav0/state_groundtruth_estimate0/data.csv')], object)
+    gt = np.array([int(v) for v in g[:, 0]]); t0 = gt[0]
+    G = np.array([geom.make_T(quat_R(*v[3:7]), v[:3]) @ TB0 for v in g[:, 1:].astype(float)])
+    s = score(np.array([(t - t0) / 1e9 for t in ts]), np.array(Ts), (gt - t0) / 1e9, G)
+    s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), level=a.level, **info)
+    tag = a.engine + ('_nv' if a.nvidia else '') + ('_level' if a.level else '') + a.tag
+    Path(str(a.zip)[:-4] + f'_{tag}.json').write_text(json.dumps(dict(s, t=ts, T=np.round(np.array(Ts), 6).tolist())))
+    print(f"{s['seq']:16s} {tag:14s} ATE {s['ate_m']:.3f} m (max {s['max_m']:.2f}), "
+          f"path {s['path_m']:.0f} m, lost {lost}/{len(pics)}, {s['ms']:.1f} ms")
+
+
+if __name__ == '__main__':
+    main()

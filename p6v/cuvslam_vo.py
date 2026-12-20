@@ -15,6 +15,13 @@ from . import geom
 from .vo import Frame
 
 
+def load():
+    sys.path.insert(0, os.environ.get('PAROL6_CUVSLAM', os.path.expanduser('~/parol6/cuvslam/site')))
+    import cuvslam
+    cuvslam.warm_up_gpu()
+    return cuvslam
+
+
 @dataclass
 class Settings:
     motion_model: bool = True
@@ -28,8 +35,7 @@ class Settings:
 
 class CuVSLAM:
     def __init__(self, K, baseline, size, settings=None):
-        sys.path.insert(0, os.environ.get('PAROL6_CUVSLAM', os.path.expanduser('~/parol6/cuvslam/site')))
-        import cuvslam as cu
+        cu = load()
         self.s, self.n, self.T, self.ms = settings or Settings(), 0, np.eye(4), []
         u = self.s.upscale
         size = tuple(int(round(u * v)) for v in size)
@@ -37,7 +43,6 @@ class CuVSLAM:
                                   rig_from_camera=cu.Pose(rotation=[0, 0, 0, 1], translation=[x, 0, 0]))
         cfg = cu.Tracker.OdometryConfig(async_sba=False, rectified_stereo_camera=self.s.rectified, enable_observations_export=True,
                                         use_motion_model=self.s.motion_model, use_denoising=self.s.denoise)
-        cu.warm_up_gpu()
         self.tr = cu.Tracker(cu.Rig(cameras=[cam(0.), cam(baseline)]), cfg)
         self.extra = cu.Tracker.Internals() if self.s.ransac or self.s.tracks else None
         if self.s.ransac:
