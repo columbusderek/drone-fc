@@ -7,6 +7,7 @@
 #include "drv/ibus.hpp"
 #include "drv/ist83xx.hpp"
 #include "drv/ublox.hpp"
+#include "drv/usb_cdc.hpp"
 #include "test.hpp"
 
 using namespace drv;
@@ -223,6 +224,42 @@ TEST(drivers, bmi088_scaling_and_axes) {
     imu.configure_scales(cfg);
     CHECK_NEAR(imu.gyro_lsb_rad_s() * 32768.0f, 125.0f * fc::kDegToRad, 1e-5);
     CHECK_NEAR(imu.accel_lsb_ms2() * 32768.0f, 3.0f * fc::kGravity, 1e-4);
+}
+
+// FC_BRINGUP.md 6.4: the board's own directions, from what the chip measures in each position.
+TEST(drivers, bmi088_rev_a_axes) {
+    Bmi088 imu;
+    Bmi088Config cfg;
+    cfg.axes = kFcRevA;
+    imu.configure_scales(cfg);
+    const auto raw = [](int x, int y, int z, uint8_t (&r)[6]) {
+        const int v[3] = {x, y, z};
+        for (int i = 0; i < 3; ++i) {
+            const uint16_t u = static_cast<uint16_t>(static_cast<int16_t>(v[i]));
+            r[2 * i] = static_cast<uint8_t>(u & 0xFFu);
+            r[2 * i + 1] = static_cast<uint8_t>(u >> 8);
+        }
+    };
+    uint8_t r[6];
+    raw(0, 0, 1365, r);  // level: the chip's z points up
+    CHECK_NEAR(imu.accel(r).z, -fc::kGravity, 0.01);
+    raw(0, -1365, 0, r);  // front edge up: the chip's -y points up
+    CHECK_NEAR(imu.accel(r).x, fc::kGravity, 0.01);
+    raw(1365, 0, 0, r);  // right edge down: the chip's +x (board left) points up
+    CHECK_NEAR(imu.accel(r).y, -fc::kGravity, 0.01);
+    // A rotation, not a mirror image: forward x right = down.
+    const auto col = [](int i) {
+        fc::Vec3 v{0, 0, 0};
+        const float s = static_cast<float>(kFcRevA.sign[i]);
+        if (kFcRevA.axis[i] == 0) v.x = s;
+        if (kFcRevA.axis[i] == 1) v.y = s;
+        if (kFcRevA.axis[i] == 2) v.z = s;
+        return v;
+    };
+    const fc::Vec3 f = col(0), q = col(1), d = col(2);
+    CHECK_NEAR(f.y * q.z - f.z * q.y, d.x, 1e-6);
+    CHECK_NEAR(f.z * q.x - f.x * q.z, d.y, 1e-6);
+    CHECK_NEAR(f.x * q.y - f.y * q.x, d.z, 1e-6);
 }
 
 TEST(drivers, bmi088_temperature) {
@@ -557,4 +594,84 @@ TEST(drivers, ist83xx_axes_on_micro_m10) {
         while (err > 180.0f) err -= 360.0f;
         CHECK(std::fabs(err) < 45.0f);
     }
+}
+
+// --- USB serial port ------------------------------------------------------------------------
+
+using CdcKind = UsbCdc::Reply::Kind;
+
+static UsbCdc::Reply cdc_ask(UsbCdc& u, uint8_t type, uint8_t req, uint16_t value, uint16_t index, uint16_t len) {
+    const uint8_t s[8] = {type, req, static_cast<uint8_t>(value & 0xFF), static_cast<uint8_t>(value >> 8),
+                          static_cast<uint8_t>(index & 0xFF), static_cast<uint8_t>(index >> 8),
+                          static_cast<uint8_t>(len & 0xFF), static_cast<uint8_t>(len >> 8)};
+    return u.setup(s);
+}
+
+TEST(drivers, usb_cdc_descriptors) {
+    UsbCdc u;
+    UsbCdc::Reply r = cdc_ask(u, 0x80, 6, 0x0100, 0, 64);
+    CHECK(r.kind == CdcKind::Send && r.len == 18 && r.data[0] == 18 && r.data[1] == 1);
+    CHECK(r.data[7] == 64);
+    CHECK(cdc_ask(u, 0x80, 6, 0x0100, 0, 8).len == 8);  // the host's first, short question
+    CHECK(cdc_ask(u, 0x80, 6, 0x0200, 0, 9).len == 9);
+    r = cdc_ask(u, 0x80, 6, 0x0200, 0, 255);
+    CHECK(r.len == (r.data[2] | (r.data[3] << 8)));
+    // Every block's length leads exactly to the end, with the promised interfaces and endpoints.
+    int at = 0, interfaces = 0, endpoints = 0, promised = 0;
+    while (at < r.len && r.data[at] != 0) {
+        if (r.data[at + 1] == 4) {
+            ++interfaces;
+            promised += r.data[at + 4];
+        }
+        if (r.data[at + 1] == 5) ++endpoints;
+        at += r.data[at];
+    }
+    CHECK(at == r.len);
+    CHECK(interfaces == r.data[4] && endpoints == promised && endpoints == 3);
+    CHECK(cdc_ask(u, 0x80, 6, 0x0600, 0, 10).kind == CdcKind::Stall);  // high-speed question
+    CHECK(cdc_ask(u, 0x80, 6, 0x0309, 0, 255).kind == CdcKind::Stall);
+}
+
+TEST(drivers, usb_cdc_serial_number) {
+    UsbCdc u;
+    const uint32_t uid[3] = {0x00270033, 0x3132510B, 0x0000ABCD};
+    u.set_serial(uid);
+    const UsbCdc::Reply r = cdc_ask(u, 0x80, 6, 0x0303, 0x0409, 255);
+    CHECK(r.len == 50 && r.data[0] == 50 && r.data[1] == 3);
+    const char* want = "002700333132510B0000ABCD";
+    for (int i = 0; i < 24; ++i) CHECK(r.data[2 + 2 * i] == want[i] && r.data[3 + 2 * i] == 0);
+}
+
+TEST(drivers, usb_cdc_enumerates_and_opens) {
+    UsbCdc u;
+    CHECK(cdc_ask(u, 0x00, 5, 17, 0, 0).kind == CdcKind::Ack);
+    CHECK(u.address() == 17 && !u.configured());
+    CHECK(cdc_ask(u, 0x21, 0x22, 1, 0, 0).kind == CdcKind::Ack);
+    CHECK(!u.port_open());  // not before it is configured
+    CHECK(cdc_ask(u, 0x00, 9, 1, 0, 0).kind == CdcKind::Ack);
+    CHECK(u.configured() && !u.port_open());
+    CHECK(cdc_ask(u, 0x80, 8, 0, 0, 1).data[0] == 1);
+    CHECK(cdc_ask(u, 0x21, 0x22, 3, 0, 0).kind == CdcKind::Ack);
+    CHECK(u.port_open());
+    CHECK(cdc_ask(u, 0x21, 0x22, 0, 0, 0).kind == CdcKind::Ack);
+    CHECK(!u.port_open());
+    CHECK(cdc_ask(u, 0x00, 9, 2, 0, 0).kind == CdcKind::Stall);
+    u.reset();
+    CHECK(u.address() == 0 && !u.configured());
+}
+
+TEST(drivers, usb_cdc_line_coding_and_halt) {
+    UsbCdc u;
+    CHECK(u.baud() == 115200);
+    const UsbCdc::Reply r = cdc_ask(u, 0x21, 0x20, 0, 0, 7);
+    CHECK(r.kind == CdcKind::Receive && r.len == 7);
+    const uint8_t line[7] = {0x00, 0x10, 0x0E, 0x00, 0, 0, 8};  // 921600
+    u.data_out(line, 7);
+    CHECK(u.baud() == 921600);
+    u.data_out(line, 3);  // short: ignored
+    CHECK(cdc_ask(u, 0xA1, 0x21, 0, 0, 7).data[2] == 0x0E);
+    CHECK(cdc_ask(u, 0x21, 0x20, 0, 0, 200).kind == CdcKind::Stall);
+    CHECK(cdc_ask(u, 0x02, 1, 0, 0x81, 0).kind == CdcKind::Ack);
+    CHECK(u.take_cleared_halt() == 0x81 && u.take_cleared_halt() == 0);
+    CHECK(cdc_ask(u, 0x40, 1, 0, 0, 0).kind == CdcKind::Stall);  // vendor request
 }

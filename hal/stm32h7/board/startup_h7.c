@@ -67,6 +67,7 @@ WEAK_IRQ(USART6_IRQHandler);
 WEAK_IRQ(UART4_IRQHandler);
 WEAK_IRQ(I2C1_EV_IRQHandler);
 WEAK_IRQ(I2C1_ER_IRQHandler);
+WEAK_IRQ(OTG_FS_IRQHandler);
 
 typedef void (*vector_t)(void);
 #define IRQ(n) (16 + (n))
@@ -98,5 +99,6 @@ __attribute__((section(".isr_vector"), used)) const vector_t g_vectors[VECTORS] 
     [IRQ(UART4_IRQn)] = UART4_IRQHandler,
     [IRQ(I2C1_EV_IRQn)] = I2C1_EV_IRQHandler,
     [IRQ(I2C1_ER_IRQn)] = I2C1_ER_IRQHandler,
+    [IRQ(OTG_FS_IRQn)] = OTG_FS_IRQHandler,
 };
 #pragma GCC diagnostic pop

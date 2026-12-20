@@ -25,6 +25,9 @@ struct AxisMap {
 // Chip face up, its x axis forward (Grove board on the rig carrier, X arrow forward):
 // chip (fwd, left, up) -> FRD (fwd, right, down).
 constexpr AxisMap kChipUpXForward = {{0, 1, 2}, {1, -1, -1}};
+// On the rev A board the chip's -y points forward and its -x right (FC_HARDWARE.md 6.1). To be
+// confirmed with the tilt and turn tests of FC_BRINGUP.md 6.4 before anything flies.
+constexpr AxisMap kFcRevA = {{1, 0, 2}, {-1, -1, -1}};
 
 struct Bmi088Config {
     uint8_t gyro_range = 0x00;  // 0x00 2000 dps ... 0x04 125 dps

@@ -7,6 +7,7 @@ add_library(fc_drivers STATIC
   src/ibus.cpp
   src/ist83xx.cpp
   src/ublox.cpp
+  src/usb_cdc.cpp
 )
 target_include_directories(fc_drivers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(fc_drivers PUBLIC fc_hal PRIVATE fc_warnings)

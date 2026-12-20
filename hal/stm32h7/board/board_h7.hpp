@@ -54,8 +54,8 @@ void pin_input(GPIO_TypeDef* port, uint32_t pin, Pull pull);
 void delay_us(uint32_t us);
 void delay_ms(uint32_t ms);
 
-// User LEDs on the Nucleo: LD1 green PB0, LD3 red PB14 (LD2 on PE1 is left alone: rev A uses
-// PE1 as UART8_TX).
+// User LEDs. Nucleo: LD1 green PB0, LD3 red PB14 (LD2 on PE1 is left alone: rev A uses PE1 as
+// UART8_TX). Rev A (FC_BOARD_REV_A defined): green PB15, red PA10.
 void leds_init();
 void led_green(bool on);
 void led_red(bool on);

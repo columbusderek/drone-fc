@@ -70,4 +70,5 @@ cmake --build --preset arm
 
 Builds `core/` with `-mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard` and links
 `hal/stm32h7/link_check` bare-metal **without `_sbrk`**, so any heap use in the flight code fails
-the link. Nothing is flashed: there is no board support yet, and nothing here drives an ESC.
+the link. It also builds the board images (`fc_d0`, `fc_d1`, `fc_bringup`; see `hal/stm32h7/README.md`).
+Nothing here drives an ESC.

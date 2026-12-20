@@ -98,6 +98,30 @@ Barometer, first run (2026-12-13):
   pull-down/pull-up (SCK, CS, SDO and SDI should be 1/1), then it reads the chip id by hand on
   every assignment of PE2-PE6, which names swapped wires.
 
+## Rev A bring-up (`board/bringup_main.cpp`, target `fc_bringup`)
+
+First firmware for the FC rev A board: stages 5 to 7 of `docs/FC_BRINGUP.md`. Written 2026-12-18; the Nucleo
+version ran on the Nucleo on 2026-12-19, the rev A version has **not yet run on its board**. No motor output: the four motor pins are inputs, TIM1 is never clocked, and both are
+checked every second.
+
+| File | What it does |
+|---|---|
+| `spi1_h7` | BMI088 on SPI1 at 7.5 MHz, polled from the 2 kHz data-ready interrupt (gyro and accel every tick) |
+| `usb_h7` + `drivers/usb_cdc` | USB serial port; the protocol half is unit-tested on the PC |
+| `adc_h7` | 5 V, 3.3 V (from the internal reference), battery, Jetson supply, ESC current pin |
+| `sd_h7` | Card set-up and a one-block write test that puts the old contents back |
+
+- Log: `tools\fc_log.ps1` (finds the board by itself), or USART3 on J_SYNC pin 4 at 921600. While nobody is
+  reading, the newest 16 KB are kept, so the boot messages are still there afterwards.
+- Commands: `c` checklist summary with PASS/FAIL, `b` buzzer, `s` SD write test, `?` help.
+- GPS coordinates are never printed, only fix type, satellites and accuracy.
+- IMU directions use `drv::kFcRevA`, worked out from the drawings: the tilt and turn tests must confirm it.
+- USB on the Nucleo: 4 restarts and 25 reopenings without a missing line; 307 summaries in 10 s all complete.
+  About every second start used to hang in the USB core reset until `usb_h7` reset the block from the RCC
+  first; then 1500 restarts without a hang. If USB stays silent, the UART log shows its state and registers.
+- `fc_bringup_nucleo` is the same program with the Nucleo's clock input and LED pins. Its log also comes out
+  of the ST-LINK port (921600); the USB port to test is the Nucleo's second one.
+
 ## Planned contents
 
 | File | Implements | Hardware |

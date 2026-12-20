@@ -9,7 +9,7 @@ ENTRY(Reset_Handler)
 
 MEMORY
 {
-  FLASH   (rx)  : ORIGIN = 0x08000000, LENGTH = 2048K
+  FLASH   (rx)  : ORIGIN = 0x08000000, LENGTH = 1024K  /* the H743VGT6 on rev A; the Nucleo has 2048K */
   ITCM    (xrw) : ORIGIN = 0x00000000, LENGTH = 64K
   DTCM    (rw)  : ORIGIN = 0x20000000, LENGTH = 128K
   AXISRAM (rw)  : ORIGIN = 0x24000000, LENGTH = 512K

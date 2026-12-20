@@ -75,15 +75,25 @@ void log_write(const char* s) {
     }
 }
 
+#if defined(FC_BOARD_REV_A)
+// Rev A: green PB15, red PA10, each through 1k to ground.
+GPIO_TypeDef* const kRedPort = GPIOA;
+constexpr uint32_t kGreen = 15u, kRed = 10u;
+#else
+// Nucleo: green LD1 PB0, red LD3 PB14.
+GPIO_TypeDef* const kRedPort = GPIOB;
+constexpr uint32_t kGreen = 0u, kRed = 14u;
+#endif
+
 void leds_init() {
-    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOBEN;
+    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOAEN | RCC_AHB4ENR_GPIOBEN;
     (void)RCC->AHB4ENR;
-    pin_output(GPIOB, 0u);
-    pin_output(GPIOB, 14u);
+    pin_output(GPIOB, kGreen);
+    pin_output(kRedPort, kRed);
 }
 
-void led_green(bool on) { GPIOB->BSRR = on ? (1u << 0) : (1u << 16); }
-void led_red(bool on) { GPIOB->BSRR = on ? (1u << 14) : (1u << 30); }
+void led_green(bool on) { GPIOB->BSRR = on ? (1u << kGreen) : (1u << (kGreen + 16u)); }
+void led_red(bool on) { kRedPort->BSRR = on ? (1u << kRed) : (1u << (kRed + 16u)); }
 
 }  // namespace board
 
@@ -95,10 +105,8 @@ __attribute__((used)) volatile uint32_t g_fault_code = 0;
 extern "C" void board_fault(uint32_t code) {
     __disable_irq();
     // Rev A: MotorOutput::stop() goes here, before anything else.
-    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOBEN;
-    (void)RCC->AHB4ENR;
-    GPIOB->MODER = (GPIOB->MODER & ~(3u << 28)) | (1u << 28);
-    GPIOB->BSRR = 1u << 14;  // red LED on
+    board::leds_init();
+    board::led_red(true);
     g_fault_code = code;
     for (;;) {
         __NOP();
