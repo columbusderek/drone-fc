@@ -60,6 +60,21 @@ def score(t, T, gt_t, gt_T, step_m=5.0):
                 drift_pct=float(100 * np.median(d[:, 0]) / step_m), turn_deg_per_m=float(np.median(d[:, 1]) / step_m))
 
 
+def remember(mem, e):
+    """One picture of the estimate below through the memory layer. Returns map <- camera."""
+    dt = 0. if getattr(mem, 't', None) is None else e['t'] - mem.t
+    mem.t = e['t']
+    if not mem.n:
+        mem.n = e['n'] - 1
+    mem.move(e['T'], e['up'], dt, e['level'], e['ok'])
+    for v in e['left']:
+        if e['level'] != 'bad':
+            mem.store(v['img'], v['T'], v['uv'], v['X'], v['seen'], v['n'])
+    if e['img'] is not None:
+        mem.look(e['img'])
+    return mem.T
+
+
 def main():
     import yaml                                                        # Jetson only; the tests need just score()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -71,6 +86,8 @@ def main():
     ap.add_argument('--tag', default='')
     ap.add_argument('--fault', help='spoil the pictures for a while (ours only): kind:share:t0:t1, p6v/faults.py')
     ap.add_argument('--imu-fault', help='ours_imu: an IMU not fixed to the cameras, e.g. angle:1,time:5 (p6v/faults.py)')
+    ap.add_argument('--memory', action='store_true', help='ours_imu: landmark memory on top (p6v/memory.py); its settings: --set mem.KEY=V')
+    ap.add_argument('--dump', help='ours_imu: record what the memory layer needs, for tools/memory_replay.py')
     ap.add_argument('--out', help='folder for the result file (default: beside the zip)')
     a = ap.parse_args()
     z = zipfile.ZipFile(a.zip)
@@ -97,6 +114,8 @@ def main():
         st = VioSettings() if a.engine == 'ours_imu' else Settings()
         for kv in a.set:
             k, v = kv.split('=', 1)
+            if k.startswith('mem.'):
+                continue
             cur = getattr(st, k)
             setattr(st, k, bool(float(v)) if isinstance(cur, bool) else type(cur)(float(v)))
         X = geom.inv(T01)
@@ -114,6 +133,14 @@ def main():
             T_ci = loose.told(T_ci)
         vo = (StereoVIO(P1[:3, :3], -P2[0, 3] / P2[0, 0], T_ci, st) if a.engine == 'ours_imu'
               else StereoVO(P1[:3, :3], -P2[0, 3] / P2[0, 0], st))
+        mem = tape = None
+        if a.memory or a.dump:
+            from p6v.memory import Memory, MemorySettings
+            vo.leaving, ms_ = [], MemorySettings()
+            for k, v in (kv[4:].split('=', 1) for kv in a.set if kv.startswith('mem.')):
+                setattr(ms_, k, type(getattr(ms_, k))(float(v)))
+            mem = Memory(P1[:3, :3], -P2[0, 3] / P2[0, 0], ms_) if a.memory else None
+            tape = [] if a.dump else None
         info = dict(f=P1[0, 0], baseline=-P2[0, 3] / P2[0, 0], settings=a.set)
 
         gr = np.array([r[:8] for r in rows('mav0/state_groundtruth_estimate0/data.csv')], object)
@@ -146,7 +173,17 @@ def main():
                 e = int(np.searchsorted(it, s + 1e-6)) + bool(loose)       # not in step with the pictures: one more covers them
                 vo.add_imu(it[fed[0]:e], g[fed[0]:e, :3], g[fed[0]:e, 3:])
                 fed[0] = e
-                f = vo.process(*rect(s, L, R), s)
+                L, R = rect(s, L, R)
+                f = vo.process(L, R, s)
+                if (mem or tape is not None) and vo.g is not None:
+                    e = dict(T=f.T_world_cam.copy(), up=-vo.g, t=s, level=f.trust, ok=f.ok, img=L if f.keyframe else None, left=vo.leaving[:], n=vo.n)
+                    vo.leaving.clear()
+                    if tape is not None:
+                        tape.append(e)
+                    if mem:
+                        return remember(mem, e), f.ok
+                elif tape is not None:
+                    tape.append(dict(T=f.T_world_cam.copy(), t=s))
                 return f.T_world_cam, f.ok
             dR = aid.turn(last_t[0], s) if aid and last_t[0] is not None else None
             T0 = vo.T.copy()
@@ -204,6 +241,13 @@ def main():
     g = np.array([r[:8] for r in rows('mav0/state_groundtruth_estimate0/data.csv')], object)
     gt = np.array([int(v) for v in g[:, 0]]); t0 = gt[0]
     G = np.array([geom.make_T(quat_R(*v[3:7]), v[:3]) @ TB0 for v in g[:, 1:].astype(float)])
+    if a.dump:
+        import pickle
+        for e in tape:
+            for d in [e] + e.get('left', []):
+                if d.get('img') is not None:
+                    d['img'] = cv2.imencode('.png', d['img'])[1]
+        Path(a.dump).write_bytes(pickle.dumps(dict(tape=tape, K=P1[:3, :3], b=info['baseline'], C=C, t=np.array([(t - t0) / 1e9 for t in ts]), gt=(gt - t0) / 1e9, G=G)))
     s = score(np.array([(t - t0) / 1e9 for t in ts]), np.array(Ts), (gt - t0) / 1e9, G)
     s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), fault=a.fault, imu_fault=a.imu_fault, signs=vo.signs if a.engine == 'ours_imu' else None, level=a.level, gyro=a.gyro, **info)
     tag = a.engine + ('_nv' if a.nvidia else '') + ('_level' if a.level else '') + ('_gyro' if a.gyro else '') + a.tag
@@ -218,6 +262,8 @@ def main():
         print('  start tries', len(go), 'ok at picture', [x['frame'] for x in go if x['start']], '; windows', len(on), '; IMU misfit median',
               round(float(np.median([x['imu_cost'] for x in on])), 2) if on else None,
               '; last', {k: np.round(on[-1][k], 3).tolist() for k in ('bg', 'ba', 'g')} if on else go[-1:])
+    if a.memory:
+        print('  memory: views', len(mem.views), 'looks', len(mem.log), 'used', sum('used' in q for q in mem.log))
     print(f"{s['seq']:16s} {tag:14s} ATE {s['ate_m']:.3f} m (max {s['max_m']:.2f}), "
           f"path {s['path_m']:.0f} m, lost {lost}/{len(pics)}, {s['ms']:.1f} ms"
           + (f", VO turn against gyro: median {np.median(turn_off):.3f}, 99 % {np.percentile(turn_off, 99):.2f} deg, "

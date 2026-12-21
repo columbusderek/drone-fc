@@ -262,6 +262,7 @@ class StereoVIO(StereoVO):
         s.noise = replace(s.noise, accel=s.accel_noise or s.noise.accel, loose_rot=two * np.radians(s.loose_deg),
                           loose_v=two * s.loose_mm / 1000 * 2 * np.pi * s.loose_hz, loose_p=two * s.loose_mm / 1000)
         self.restarts = 0
+        self.leaving = None                                            # a list: keyframes that leave the window go here (memory.py)
         self.T_ci, self.t, self.now = np.asarray(T_ci, float), np.zeros(0), None
         self.w, self.a = np.zeros((0, 3)), np.zeros((0, 3))
         self.bg, self.ba, self.g, self.v = np.zeros(3), np.zeros(3), None, None        # v: speed at the last picture
@@ -304,9 +305,11 @@ class StereoVIO(StereoVO):
                     step = self.vel.copy()
                     step[:3, :3] = self.T_ci[:3, :3] @ q.dR @ self.T_ci[:3, :3].T
         T_pred, had, v_pred = None if step is None or self.g is None else self.T @ step, len(self.tr_id), self.v
-        n_win, self.gated = len(self.vi_log), 0
+        n_win, self.gated, n_kf = len(self.vi_log), 0, len(self.kfs)
         self.kf_least = self.s.kf_least if self.g is not None else 0     # blind: carry on with the IMU, keep the window
         f = super().process(L, R, step=step)
+        if self.leaving is not None and len(self.kfs) > n_kf:
+            self.kfs[-1]['img'] = L
         self.sign(f, T_pred, had, v_pred, 0 if last is None else t - last, self.vi_log[-1] if len(self.vi_log) > n_win else None)
         keep = self.t > min([t] + [x for x in self.kf_t[-1:] if x is not None]) - .05
         if keep.sum() < .7 * len(keep):
@@ -407,6 +410,14 @@ class StereoVIO(StereoVO):
                                       self.X[pts], kf, lm, uv, ur, self.K, self.b, pre, self.T_ci, s1,
                                       g_sigma=s.g_sigma if s.carry else max(s.g_sigma_min, s.g_sigma / self.windows),
                                       prior=self.prior if s.carry else None, leave=leave)
+        if leave is not None and self.leaving is not None and 'img' in win[0]:
+            k = win[0]
+            mine = np.isin(k['ids'], pts)                              # not the movers
+            i = k['ids'][mine]
+            X = self.X.copy()
+            X[pts] = Xp
+            self.leaving.append(dict(img=k.pop('img'), T=geom.inv(st[0][0]), uv=k['uv'][mine], X=X[i], n=k['frame'],
+                                     seen=np.bincount(ids, minlength=len(X))[i]))
         if leave is not None:
             self.prior, self.first = info.pop('prior'), self.first + 1
             self.spent[ids[leave]] = True
