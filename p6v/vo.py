@@ -70,6 +70,7 @@ class Settings:
     coast: int = 5                       # lost frames in a row over which the last motion is carried on (0: stand still)
     fast_px: float = float('inf')        # image speed (px/frame) above which keyframes wait (off)
     kf_must: int = 80                    # ... unless the live tracks fall below this
+    gyro_gate_deg: float = 0.0           # with a gyro: a pose whose turn differs from it by more is thrown away (0: off)
     speed_sigma: bool = False            # bundle adjustment trusts a sighting less by max(1, speed / fast_px)
 
 
@@ -359,8 +360,9 @@ class StereoVO:
         fit = np.linalg.norm(proj - uv, axis=1) < 2 * s.ransac_px
         return geom.from_rvec(rv, tv), fit
 
-    def process(self, L, R):
-        """One rectified pair. Returns Frame (pose of this camera in the world)."""
+    def process(self, L, R, dR=None):
+        """One rectified pair. Returns Frame (pose of this camera in the world). dR: turn since the last pair from a
+        gyro (last camera <- this camera, p6v/gyro.py), used instead of the last turn as the starting guess."""
         self.n += 1
         s = self.s
         if not self.kfs:
@@ -368,11 +370,14 @@ class StereoVO:
             self.prev = L
             return Frame(self.T.copy(), n, n, True, n >= s.min_inliers, '' if n >= s.min_inliers else 'few points')
         ok_pose, note, n_in = True, '', 0
-        T_pred = self.T @ self.vel if s.predict else self.T
+        step = self.vel.copy() if s.predict else np.eye(4)
+        if dR is not None:
+            step[:3, :3] = dR
+        T_pred = self.T @ step
         T_cw_pred = geom.inv(T_pred)
         if len(self.tr_uv):
             guess = None
-            if s.predict:
+            if s.predict or dR is not None:
                 Xc = (T_cw_pred[:3, :3] @ self.X[self.tr_id].T).T + T_cw_pred[:3, 3]
                 front = Xc[:, 2] > .05
                 guess = self.tr_uv.copy()
@@ -381,13 +386,20 @@ class StereoVO:
             self.speed = float(np.median(np.linalg.norm(p1[ok] - self.tr_uv[ok], axis=1))) if ok.any() else 0.0
             self.tr_id, self.tr_uv = self.tr_id[ok], p1[ok]
         T_cw, fit = self.pose(self.X[self.tr_id], self.tr_uv.astype(np.float64), T_cw_pred)
+        gate = s.gyro_gate_deg if dR is not None else 0
+        if T_cw is not None and gate:
+            off = np.degrees(geom.rotation_angle((T_cw @ T_pred)[:3, :3]))
+            if off > gate:
+                T_cw, note = None, f'turn {off:.1f} deg off the gyro'
         if T_cw is None:
-            ok_pose, note = False, f'pose lost ({len(self.tr_id)} tracks): kept the last pose'
+            ok_pose, note = False, note or f'pose lost ({len(self.tr_id)} tracks): kept the last pose'
             self.lost += 1
             if self.lost <= s.coast:             # new points are placed from this pose: standing still would bend the path
                 self.T = T_pred
             else:
                 self.vel = np.eye(4)
+                if dR is not None:               # the gyro still knows the turn
+                    self.T = self.T @ geom.make_T(dR)
         else:
             self.lost = 0
             T_new = geom.inv(T_cw)

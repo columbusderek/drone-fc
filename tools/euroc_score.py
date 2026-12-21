@@ -22,6 +22,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from p6v import geom  # noqa: E402
+from p6v.exposure import Leveler  # noqa: E402
 
 
 def quat_R(w, x, y, z):
@@ -59,29 +60,13 @@ def score(t, T, gt_t, gt_T, step_m=5.0):
                 drift_pct=float(100 * np.median(d[:, 0]) / step_m), turn_deg_per_m=float(np.median(d[:, 1]) / step_m))
 
 
-class Level:
-    """Evens out brightness jumps from the pictures alone (no exposure log here): each pair is scaled so that the left
-    picture agrees with the one before (median ratio on a coarse copy); the total gain leaks back to 1 over tau."""
-
-    def __init__(self, tau=100):
-        self.tau, self.prev, self.k = tau, None, 1.0
-
-    def __call__(self, L, R):
-        small = cv2.resize(L, None, fx=1 / 16, fy=1 / 16, interpolation=cv2.INTER_AREA).astype(np.float32)
-        if self.prev is not None:
-            ok = (small > 15) & (small < 240) & (self.prev > 15) & (self.prev < 240)
-            if ok.sum() > 100:
-                self.k *= float(np.median(self.prev[ok] / small[ok]))
-        self.k, self.prev = float(np.clip(self.k ** (1 - 1 / self.tau), .25, 4)), small
-        return tuple(np.clip(i * self.k, 0, 255).astype(np.uint8) for i in (L, R))
-
-
 def main():
     import yaml                                                        # Jetson only; the tests need just score()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('zip'); ap.add_argument('--engine', choices=['ours', 'cu', 'cu_imu'], default='ours')
     ap.add_argument('--set', action='append', default=[]); ap.add_argument('--nvidia')
     ap.add_argument('--level', action='store_true', help='even out brightness jumps between pictures')
+    ap.add_argument('--gyro', action='store_true', help='ours: turn between pictures from the gyro as the starting guess')
     ap.add_argument('--start', type=int, default=0); ap.add_argument('--count', type=int)
     ap.add_argument('--tag', default='')
     a = ap.parse_args()
@@ -102,7 +87,7 @@ def main():
     pics = [(int(r[0]), r[1].strip(), r1[int(r[0])]) for r in rows('mav0/cam0/data.csv') if int(r[0]) in r1]
     pics = pics[a.start:][:a.count]
     C = geom.make_T(np.eye(3))                                         # cam0 <- camera the engine reports
-    imu = []
+    imu, turn_off = [], []
     if a.engine == 'ours':
         from p6v.vo import Settings, StereoVO
         st = Settings()
@@ -121,8 +106,24 @@ def main():
         vo = StereoVO(P1[:3, :3], -P2[0, 3] / P2[0, 0], st)
         info = dict(f=P1[0, 0], baseline=-P2[0, 3] / P2[0, 0], settings=a.set)
 
+        aid, last_t = None, [None]
+        if a.gyro:
+            from p6v.gyro import GyroAid
+            aid = GyroAid(R1 @ TB0[:3, :3].T if not a.nvidia else R1 @ T0I[:3, :3])
+            g = np.array([r[:4] for r in rows('mav0/imu0/data.csv')], object)
+            aid.add((g[:, 0].astype(np.int64) - pics[0][0]) / 1e9, g[:, 1:].astype(float))
+
         def step(t, L, R):
-            f = vo.process(*(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)))
+            s = (t - pics[0][0]) / 1e9
+            dR = aid.turn(last_t[0], s) if aid and last_t[0] is not None else None
+            T0 = vo.T.copy()
+            f = vo.process(*(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)), dR=dR)
+            if dR is not None:
+                D = (geom.inv(T0) @ f.T_world_cam)[:3, :3]
+                turn_off.append(np.degrees(geom.rotation_angle(dR.T @ D)))
+                if f.ok and not f.low and not f.keyframe:      # a keyframe also moves the pose by the adjustment
+                    aid.learn(dR, D, s - last_t[0])
+            last_t[0] = s
             return f.T_world_cam, f.ok
     else:
         from p6v.cuvslam_vo import load
@@ -156,7 +157,7 @@ def main():
                 last[0] = geom.make_T(Rotation.from_quat(p.pose.rotation).as_matrix(), p.pose.translation)
             return last[0], p is not None
     ts, Ts, lost, ms = [], [], 0, []
-    level = Level() if a.level else lambda L, R: (L, R)
+    level = Leveler() if a.level else lambda L, R: (L, R)
     rdimg = lambda c, n: cv2.imdecode(np.frombuffer(z.read(f'mav0/{c}/data/{n}'), np.uint8), cv2.IMREAD_GRAYSCALE)
     for n, (t, l, r) in enumerate(pics):
         L, R = rdimg('cam0', l), rdimg('cam1', r)
@@ -171,11 +172,13 @@ def main():
     gt = np.array([int(v) for v in g[:, 0]]); t0 = gt[0]
     G = np.array([geom.make_T(quat_R(*v[3:7]), v[:3]) @ TB0 for v in g[:, 1:].astype(float)])
     s = score(np.array([(t - t0) / 1e9 for t in ts]), np.array(Ts), (gt - t0) / 1e9, G)
-    s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), level=a.level, **info)
-    tag = a.engine + ('_nv' if a.nvidia else '') + ('_level' if a.level else '') + a.tag
+    s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), level=a.level, gyro=a.gyro, **info)
+    tag = a.engine + ('_nv' if a.nvidia else '') + ('_level' if a.level else '') + ('_gyro' if a.gyro else '') + a.tag
     Path(str(a.zip)[:-4] + f'_{tag}.json').write_text(json.dumps(dict(s, t=ts, T=np.round(np.array(Ts), 6).tolist())))
     print(f"{s['seq']:16s} {tag:14s} ATE {s['ate_m']:.3f} m (max {s['max_m']:.2f}), "
-          f"path {s['path_m']:.0f} m, lost {lost}/{len(pics)}, {s['ms']:.1f} ms")
+          f"path {s['path_m']:.0f} m, lost {lost}/{len(pics)}, {s['ms']:.1f} ms"
+          + (f", VO turn against gyro: median {np.median(turn_off):.3f}, 99 % {np.percentile(turn_off, 99):.2f} deg, "
+             f"bias {np.round(aid.bias, 3).tolist()}" if turn_off else ''))
 
 
 if __name__ == '__main__':

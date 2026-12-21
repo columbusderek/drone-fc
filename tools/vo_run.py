@@ -20,7 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from p6v.vo import Rectifier, Settings, StereoVO, save_trajectory  # noqa: E402
 from p6v.vo_record import read_frames, read_settings  # noqa: E402
-from p6v.exposure import Photometric  # noqa: E402
+from p6v.exposure import Leveler, Photometric  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,6 +36,8 @@ def main():
                     help='use every Nth frame: N x faster motion between frames (simulated faster flight)')
     ap.add_argument('--tag', default='', help='suffix for the output file (vo_<run><tag>.json)')
     ap.add_argument('--engine', choices=['ours', 'cuvslam'], default='ours', help='cuvslam: NVIDIA cuVSLAM (p6v/cuvslam_vo.py)')
+    ap.add_argument('--no-level', action='store_true',
+                    help='do not even out brightness jumps in recordings without an exposure log')
     ap.add_argument('--no-photometric', action='store_true',
                     help='do not scale frames by the logged exposure x gain (recordings with auto exposure)')
     ap.add_argument('--calib', default=str(ROOT / 'configs' / 'stereo_calibration.json'))
@@ -72,6 +74,7 @@ def main():
     vo = cuvslam_vo.CuVSLAM(rect.K, rect.baseline, rect.size, st) if a.engine == 'cuvslam' else StereoVO(rect.K, rect.baseline, st)
     exp = {} if a.no_photometric else read_settings(frames_dir)
     photo = Photometric() if exp else None
+    level = Leveler() if not exp and not a.no_photometric and not a.no_level else None
     if photo:
         print(f'photometric: frames scaled by the logged exposure x gain ({len(set(exp.values()))} settings)', flush=True)
     rows, t0, lost = [], time.time(), 0
@@ -80,6 +83,8 @@ def main():
             continue
         if photo and seq in exp:
             L, R = photo(L, *exp[seq], other=R)
+        elif level:
+            L, R = level(L, R)
         f = vo.process(*rect(L, R))
         lost += not f.ok
         rows.append((seq, t, f))
@@ -94,7 +99,7 @@ def main():
     save_trajectory(out, rows, dict(run=run, folder=str(folder), frames_dir=str(frames_dir), seqs=[s0, s1], step=a.step,
                                     calibration=a.calib, calibration_created=cal.get('created'),
                                     engine=a.engine, R1=cal['rectification']['R1'], settings=st.__dict__, marks=marks,
-                                    seconds=round(time.time() - t0, 1), photometric=bool(photo)))
+                                    seconds=round(time.time() - t0, 1), photometric=bool(photo), leveled=bool(level)))
     print(f'{len(rows)} frames ({s0}..{s1}) in {time.time() - t0:.0f} s, {n_kf} keyframes, {lost} lost; wrote {out}')
     if a.engine == 'cuvslam':
         ms = np.array(vo.ms[50:] or vo.ms)

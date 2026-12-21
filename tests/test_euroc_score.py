@@ -37,7 +37,7 @@ class Score(unittest.TestCase):
 
     def test_brightness_jump_is_evened_out(self):
         img = np.random.default_rng(0).integers(60, 110, (480, 752)).astype(np.uint8)
-        lv = E.Level()
+        lv = E.Leveler()
         lv(img, img)
         out, _ = lv((img * 1.5).astype(np.uint8), img)
         self.assertLess(abs(out.mean() - img.mean()), 2)

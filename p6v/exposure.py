@@ -196,6 +196,23 @@ class Photometric:
         return (f(img), f(other)) if other is not None else f(img)
 
 
+class Leveler:
+    """Evens out brightness jumps from the pictures alone, for recordings without an exposure log (else
+    Photometric): each pair is scaled so that the left picture agrees with the one before (median ratio on a coarse copy); the total gain leaks back to 1 over tau."""
+
+    def __init__(self, tau=100):
+        self.tau, self.prev, self.k = tau, None, 1.0
+
+    def __call__(self, L, R):
+        small = cv2.resize(L, None, fx=1 / 16, fy=1 / 16, interpolation=cv2.INTER_AREA).astype(np.float32)
+        if self.prev is not None:
+            ok = (small > 15) & (small < 240) & (self.prev > 15) & (self.prev < 240)
+            if ok.sum() > 100:
+                self.k *= float(np.median(self.prev[ok] / small[ok]))
+        self.k, self.prev = float(np.clip(self.k ** (1 - 1 / self.tau), .25, 4)), small
+        return tuple(np.clip(i * self.k, 0, 255).astype(np.uint8) for i in (L, R))
+
+
 class Controls:
     """Sends settings with v4l2-ctl from a worker thread; after each send calls done(seq_at_send, setting) where
     seq_at_send = seq_now() when the command returned. apply(setting) replaces anything not yet sent."""
