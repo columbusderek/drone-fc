@@ -7,6 +7,7 @@ The oldest keyframe of the window keeps its place and heading; its tilt may stil
 """
 from dataclasses import dataclass, field, replace
 
+import cv2
 import numpy as np
 
 from . import ba, geom, imu
@@ -36,6 +37,13 @@ class VioSettings(Settings):
     start_v_sigma: float = .3            # the same three at the start, when carrying
     start_bg_sigma: float = .01
     start_ba_sigma: float = .2
+    gate_px: float = 2.5                 # points farther than this from where the IMU puts them are left out as movers
+                                         # (0: off); widened by the IMU's own uncertainty since the last solve:
+    gate_forget: bool = True             # a point left out as a mover also loses its earlier sightings
+    gate_hot_s: float = 0.6              # no new points for this long within gate_hot_px of a point left out
+    gate_hot_px: int = 25
+    gate_sigma: float = 3.0              # ... this many times the speed's
+    gate_accel: float = .1               # ... and m/s^2 of tilt and offset error
     noise: imu.Noise = field(default_factory=imu.Noise)
 
 
@@ -247,6 +255,8 @@ class StereoVIO(StereoVO):
         self.w, self.a = np.zeros((0, 3)), np.zeros((0, 3))
         self.bg, self.ba, self.g, self.v = np.zeros(3), np.zeros(3), None, None        # v: speed at the last picture
         self.pre, self.windows, self.vi_log, self.kf_t, self.signs = [], 0, [], [], []
+        self.hot = []                                                  # (time, places) of points left out as movers
+        self.free, self.gated = None, 0                                # IMU alone since the last solve: R, p, v, seconds
         self.trust = Trust()                                           # .level, .why, .speed_sd after each picture
         self.prior, self.first, self.spent = None, 0, np.zeros(0, bool)  # carrying: window start, points folded away
 
@@ -274,13 +284,16 @@ class StereoVIO(StereoVO):
                 Rb, p = body(geom.inv(self.T), self.T_ci)
                 if self.g is not None:
                     R1, p1, v1 = q.predict(Rb, p, self.v, self.g)
+                    if self.free is None:
+                        self.free = (Rb, p, self.v, 0.)
                     self.v = v1
+                    self.free = q.predict(*self.free[:3], self.g) + (self.free[3] + q.dt,)
                     step = geom.inv(self.T) @ geom.make_T(R1, p1) @ geom.inv(self.T_ci)
                 else:
                     step = self.vel.copy()
                     step[:3, :3] = self.T_ci[:3, :3] @ q.dR @ self.T_ci[:3, :3].T
         T_pred, had, v_pred = None if step is None or self.g is None else self.T @ step, len(self.tr_id), self.v
-        n_win = len(self.vi_log)
+        n_win, self.gated = len(self.vi_log), 0
         self.kf_least = self.s.kf_least if self.g is not None else 0     # blind: carry on with the IMU, keep the window
         f = super().process(L, R, step=step)
         self.sign(f, T_pred, had, v_pred, 0 if last is None else t - last, self.vi_log[-1] if len(self.vi_log) > n_win else None)
@@ -289,12 +302,47 @@ class StereoVIO(StereoVO):
             self.t, self.w, self.a = self.t[keep], self.w[keep], self.a[keep]
         return f
 
+    def corners(self, img, x_min=0, mask=None, per_cell=None):
+        """As StereoVO.corners, but not where movers were seen a moment ago."""
+        self.hot = [h for h in self.hot if self.now - h[0] < self.s.gate_hot_s]
+        if self.hot:
+            mask = np.full(img.shape, 255, np.uint8) if mask is None else mask
+            for x, y in np.unique(np.vstack([h[1] for h in self.hot]) // 8, axis=0) * 8 + 4:
+                cv2.circle(mask, (int(x), int(y)), self.s.gate_hot_px, 0, -1)
+        return super().corners(img, x_min, mask, per_cell)
+
+    def pose(self, P, uv, T_cw_guess):
+        """As StereoVO.pose, but points the IMU contradicts are left out first: they move."""
+        s = self.s
+        if not s.gate_px or self.g is None or self.free is None or not len(P):
+            return super().pose(P, uv, T_cw_guess)
+        R, p, _, tau = self.free
+        T = self.T_ci @ geom.inv(geom.make_T(R, p))
+        Xc = P @ T[:3, :3].T + T[:3, 3]
+        z = np.maximum(Xc[:, 2], .05)
+        off = np.hypot(self.K[0, 0] * Xc[:, 0] / z + self.K[0, 2] - uv[:, 0], self.K[1, 1] * Xc[:, 1] / z + self.K[1, 2] - uv[:, 1])
+        slack = s.gate_sigma * self.trust.sd_v * tau + .5 * s.gate_accel * tau ** 2
+        ok = (Xc[:, 2] > .05) & (off < s.gate_px + self.K[0, 0] * slack / z)
+        self.gated = int((~ok).sum())
+        if s.gate_hot_s and self.gated:
+            self.hot.append((self.now, uv[~ok]))
+        if s.gate_forget and self.gated:
+            self.spent = np.r_[self.spent, np.zeros(len(self.X) - len(self.spent), bool)]
+            self.spent[self.tr_id[~ok]] = True
+        T_cw, fit = super().pose(P[ok], uv[ok], T_cw_guess)
+        if T_cw is None:                                               # lost: the movers must not get into the next keyframe
+            self.tr_id, self.tr_uv = self.tr_id[ok], self.tr_uv[ok]
+            return None, fit
+        full = np.zeros(len(P), bool)
+        full[np.flatnonzero(ok)[fit]] = True
+        return T_cw, full
+
     def sign(self, f, T_pred, had, v_pred, dt, win):
         """Warning signs of this picture, for the trust signal (trust.py)."""
         h, w = self.prev.shape
         uv = self.tr_uv
         cells = len(set(zip((uv[:, 0] * 8 / w).astype(int), (uv[:, 1] * 5 / h).astype(int)))) if len(uv) else 0
-        q = dict(ok=bool(f.ok), low=bool(f.low), inliers=int(f.inliers), had=int(had), cells=cells, kf=bool(f.keyframe), dt=dt, started=self.g is not None)
+        q = dict(ok=bool(f.ok), low=bool(f.low), inliers=int(f.inliers), had=int(had), gated=self.gated, cells=cells, kf=bool(f.keyframe), dt=dt, started=self.g is not None)
         if T_pred is not None and v_pred is not None:                  # vision (and the solve) against the IMU's step
             q['step_mm'] = float(1000 * np.linalg.norm(f.T_world_cam[:3, 3] - T_pred[:3, 3]))
             q['step_deg'] = float(np.degrees(geom.rotation_angle(T_pred[:3, :3].T @ f.T_world_cam[:3, :3])))
@@ -352,7 +400,7 @@ class StereoVIO(StereoVO):
             self.prior, self.first = info.pop('prior'), self.first + 1
             self.spent[ids[leave]] = True
         T_cw, V, Bg, Ba, self.g = st
-        self.X[pts] = Xp
+        self.X[pts], self.free = Xp, None
         for k, T, v, bg, b_a in zip(win, T_cw, V, Bg, Ba):
             k.update(T_wc=geom.inv(T), v=v.copy(), bg=bg.copy(), ba=b_a.copy())
         self.T, self.v, self.bg, self.ba = win[-1]['T_wc'].copy(), V[-1].copy(), Bg[-1].copy(), Ba[-1].copy()

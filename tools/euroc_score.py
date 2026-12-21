@@ -112,7 +112,13 @@ def main():
         info = dict(f=P1[0, 0], baseline=-P2[0, 3] / P2[0, 0], settings=a.set)
 
         from p6v.faults import Fault
-        fault = Fault(a.fault, P1[0, 0], info['baseline'], size) if a.fault else lambda t, L, R: (L, R)
+        gr = np.array([r[:8] for r in rows('mav0/state_groundtruth_estimate0/data.csv')], object)
+        gn = gr[:, 0].astype(np.int64)
+
+        def where(s):                                                  # the true rectified left camera, for things put in the world
+            v = gr[min(len(gn) - 1, int(np.searchsorted(gn, pics[0][0] + int(s * 1e9)))), 1:].astype(float)
+            return geom.make_T(quat_R(*v[3:7]), v[:3]) @ TB0 @ C
+        fault = Fault(a.fault, P1[0, 0], info['baseline'], size, K=P1[:3, :3], where=where) if a.fault else lambda t, L, R: (L, R)
         rect = lambda s, L, R: fault(s, *(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)))
         aid, last_t = None, [None]
         if a.gyro:

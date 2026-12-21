@@ -46,6 +46,13 @@ class TrustTest(unittest.TestCase):
         _, out = self.run_((5, dict()), *[(3, dict(ok=False)), (1, dict())] * 20)
         self.assertEqual(out[-20:], ['bad'] * 20)
 
+    def test_crowded_by_movers(self):
+        """Every third picture lost while most points were movers: bad, though never blind for long."""
+        t, out = Trust(), []
+        for k in range(60):
+            out.append(t.update(dict(sign(ok=k % 3 > 0), had=500, gated=450)))
+        self.assertEqual((out[-1], t.why), ('bad', 'crowded'))
+
     def test_speed_uncertainty_grows_while_blind(self):
         a, _ = self.run_((5, dict(link=1.)))
         b, _ = self.run_((5, dict(link=1.)), (20, dict(ok=False)))

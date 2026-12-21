@@ -120,6 +120,26 @@ class Vio(unittest.TestCase):
         self.assertIsNotNone(v.g)
         self.assertLess(np.linalg.norm((f.T_world_cam @ T_CI)[:3, 3] - pose(4.95)[1]), .01)
 
+    def test_points_the_imu_contradicts_are_left_out(self):
+        """60 still points and 140 that moved 5 cm together: the pose follows the few still ones, the rest is forgotten."""
+        rng, v = np.random.default_rng(4), vio.StereoVIO(K, B, T_CI)
+        z = rng.uniform(1.5, 5, 200)
+        P = np.column_stack([(rng.uniform(60, 700, 200) - 376) / 450 * z, (rng.uniform(20, 460, 200) - 240) / 450 * z, z])
+        q = P.copy()
+        q[60:, 0] += .05
+        uv = np.column_stack([450 * q[:, 0] / q[:, 2] + 376, 450 * q[:, 1] / q[:, 2] + 240]) + rng.normal(0, .2, (200, 2))
+        v.g, v.now, v.X, v.tr_id, v.tr_uv = G, 1., P, np.arange(200), uv.astype(np.float32)
+        Rb, p = vio.body(np.eye(4), T_CI)
+        v.free, v.trust.sd_v = (Rb, p, np.zeros(3), .1), .01
+        T, fit = v.pose(P, uv, np.eye(4))
+        self.assertLess(np.linalg.norm(T[:3, 3]), .003)
+        self.assertGreater(fit[:60].sum(), 55)
+        self.assertEqual(fit[60:].sum(), 0)
+        self.assertTrue(v.spent[60:].all() and not v.spent[:55].all())
+        v.s.gate_px = 0.
+        T, fit = v.pose(P, uv, np.eye(4))
+        self.assertGreater(np.linalg.norm(T[:3, 3]), .03)              # without the IMU's word the majority wins
+
 
 if __name__ == '__main__':
     unittest.main()
