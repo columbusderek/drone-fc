@@ -77,6 +77,20 @@ class Imu(unittest.TestCase):
         ratio = np.std(out, 0) / np.sqrt(np.diag(ref.P))
         self.assertTrue((ratio > .8).all() and (ratio < 1.2).all(), ratio)
 
+    def test_loose_imu_reads_its_own_motion(self):
+        """faults.ImuFault: integrating the shaken readings gives the path of an IMU swinging on the body."""
+        from p6v.faults import ImuFault
+        t = np.linspace(2, 2.5, 1001)
+        r = np.array([np.r_[reading(x)] for x in t]).reshape(-1, 6)
+        f = ImuFault('shake:.5:0:15')
+        _, w, a = f.readings(t, r[:, :3], r[:, 3:])
+        th = ImuFault('shake:.5:0:15').swing(t)[0]
+        q = imu.Preint(t, w, a, np.zeros(3), np.zeros(3))
+        R = pose(2.)[0] @ imu.exp(th[0]) @ q.dR
+        self.assertLess(np.degrees(np.linalg.norm(imu.log(R.T @ pose(2.5)[0] @ imu.exp(th[-1])))), .01)
+        self.assertLess(np.linalg.norm(pose(2.)[0] @ imu.exp(th[0]) @ q.dv + G * q.dt + vel(2.) - vel(2.5)), .002)
+        self.assertAlmostEqual(ImuFault('time:5').readings(t, w, a)[0][0], 2.005)
+
 
 if __name__ == '__main__':
     unittest.main()

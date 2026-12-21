@@ -140,6 +140,15 @@ class Vio(unittest.TestCase):
         T, fit = v.pose(P, uv, np.eye(4))
         self.assertGreater(np.linalg.norm(T[:3, 3]), .03)              # without the IMU's word the majority wins
 
+    def test_loose_imu_is_trusted_less(self):
+        """loose_deg / loose_mm widen every link by a fixed amount, however short it is."""
+        s = vio.VioSettings(loose_deg=.1, loose_mm=.2, accel_noise=.03)
+        v = vio.StereoVIO(K, B, T_CI, s)
+        self.assertAlmostEqual(v.s.noise.loose_rot, 2 ** .5 * np.radians(.1))
+        self.assertAlmostEqual(v.s.noise.loose_p, 2 ** .5 * 2e-4)
+        self.assertEqual(v.s.noise.accel, .03)
+        self.assertEqual(vio.StereoVIO(K, B, T_CI).s.noise.loose_rot, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -70,6 +70,7 @@ def main():
     ap.add_argument('--start', type=int, default=0); ap.add_argument('--count', type=int)
     ap.add_argument('--tag', default='')
     ap.add_argument('--fault', help='spoil the pictures for a while (ours only): kind:share:t0:t1, p6v/faults.py')
+    ap.add_argument('--imu-fault', help='ours_imu: an IMU not fixed to the cameras, e.g. angle:1,time:5 (p6v/faults.py)')
     ap.add_argument('--out', help='folder for the result file (default: beside the zip)')
     a = ap.parse_args()
     z = zipfile.ZipFile(a.zip)
@@ -107,11 +108,14 @@ def main():
         maps = [und(k, d, R, P[:3, :3], size, cv2.CV_32FC1) for k, d, R, P in zip(K, D, (R1, R2), (P1, P2))]
         C = geom.make_T(R1.T)
         T_ci = geom.make_T(R1) @ (T0I if a.nvidia else geom.inv(TB0))              # rectified left camera <- IMU
+        from p6v.faults import Fault, ImuFault
+        loose = ImuFault(a.imu_fault) if a.imu_fault else None
+        if loose:
+            T_ci = loose.told(T_ci)
         vo = (StereoVIO(P1[:3, :3], -P2[0, 3] / P2[0, 0], T_ci, st) if a.engine == 'ours_imu'
               else StereoVO(P1[:3, :3], -P2[0, 3] / P2[0, 0], st))
         info = dict(f=P1[0, 0], baseline=-P2[0, 3] / P2[0, 0], settings=a.set)
 
-        from p6v.faults import Fault
         gr = np.array([r[:8] for r in rows('mav0/state_groundtruth_estimate0/data.csv')], object)
         gn = gr[:, 0].astype(np.int64)
 
@@ -132,11 +136,14 @@ def main():
             g = g[g[:, 0].astype(np.int64) > pics[0][0] - 10 ** 8]
             it = (g[:, 0].astype(np.int64) - pics[0][0]) / 1e9
             g, fed = g[:, 1:].astype(float), [0]
+            if loose:
+                it, w, acc = loose.readings(it, g[:, :3], g[:, 3:])
+                g = np.hstack([w, acc])
 
         def step(t, L, R):
             s = (t - pics[0][0]) / 1e9
             if a.engine == 'ours_imu':
-                e = int(np.searchsorted(it, s + 1e-6))
+                e = int(np.searchsorted(it, s + 1e-6)) + bool(loose)       # not in step with the pictures: one more covers them
                 vo.add_imu(it[fed[0]:e], g[fed[0]:e, :3], g[fed[0]:e, 3:])
                 fed[0] = e
                 f = vo.process(*rect(s, L, R), s)
@@ -198,7 +205,7 @@ def main():
     gt = np.array([int(v) for v in g[:, 0]]); t0 = gt[0]
     G = np.array([geom.make_T(quat_R(*v[3:7]), v[:3]) @ TB0 for v in g[:, 1:].astype(float)])
     s = score(np.array([(t - t0) / 1e9 for t in ts]), np.array(Ts), (gt - t0) / 1e9, G)
-    s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), fault=a.fault, signs=vo.signs if a.engine == 'ours_imu' else None, level=a.level, gyro=a.gyro, **info)
+    s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), fault=a.fault, imu_fault=a.imu_fault, signs=vo.signs if a.engine == 'ours_imu' else None, level=a.level, gyro=a.gyro, **info)
     tag = a.engine + ('_nv' if a.nvidia else '') + ('_level' if a.level else '') + ('_gyro' if a.gyro else '') + a.tag
     (Path(a.out or Path(a.zip).parent) / f'{Path(a.zip).stem}_{tag}.json').write_text(json.dumps(dict(s, t=ts, T=np.round(np.array(Ts), 6).tolist())))
     if a.engine == 'ours_imu':
@@ -207,6 +214,7 @@ def main():
         gs = np.array([x['g'] for x in on]) if on else np.zeros((1, 3)) + 1
         gs = gs / np.linalg.norm(gs, axis=1)[:, None]
         print('  gravity turned by', round(float(np.degrees(np.arccos(np.clip(gs @ gs[0], -1, 1))).max()), 2), 'deg in the map')
+        print('  restarts', vo.restarts)
         print('  start tries', len(go), 'ok at picture', [x['frame'] for x in go if x['start']], '; windows', len(on), '; IMU misfit median',
               round(float(np.median([x['imu_cost'] for x in on])), 2) if on else None,
               '; last', {k: np.round(on[-1][k], 3).tolist() for k in ('bg', 'ba', 'g')} if on else go[-1:])

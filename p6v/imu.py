@@ -19,6 +19,9 @@ class Noise:
     accel: float = 3 * 2.0e-3            # m/s^2/sqrt(Hz)
     gyro_walk: float = 2e-5              # rad/s^2/sqrt(Hz)
     accel_walk: float = 3e-3             # m/s^3/sqrt(Hz)
+    loose_rot: float = 0.0               # the IMU swings against the cameras (dampers): rad, m/s, m, 1 sigma per link;
+    loose_v: float = 0.0                 # unlike the above these do not grow with time
+    loose_p: float = 0.0
 
 
 def hat(v):
@@ -89,7 +92,7 @@ class Preint:
         self.dt, self.dR, self.dv, self.dp, self.P = float(self.t[-1] - self.t[0]), R, v, p, P
         self.JRg, self.Jvg, self.Jva, self.Jpg, self.Jpa = JRg, Jvg, Jva, Jpg, Jpa
         C = np.zeros((15, 15))
-        C[:9, :9] = P
+        C[:9, :9] = P + np.diag(np.repeat([q.loose_rot ** 2, q.loose_v ** 2, q.loose_p ** 2], 3))
         C[9:12, 9:12], C[12:, 12:] = I * q.gyro_walk ** 2 * self.dt, I * q.accel_walk ** 2 * self.dt
         self.L = np.linalg.inv(np.linalg.cholesky(C))                  # residual x L has unit covariance
 

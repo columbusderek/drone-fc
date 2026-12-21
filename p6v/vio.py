@@ -42,8 +42,15 @@ class VioSettings(Settings):
     gate_forget: bool = True             # a point left out as a mover also loses its earlier sightings
     gate_hot_s: float = 0.6              # no new points for this long within gate_hot_px of a point left out
     gate_hot_px: int = 25
-    gate_sigma: float = 3.0              # ... this many times the speed's
+    gate_sigma: float = 3.0              # ... this many times the speed's (1.0 with a loose IMU, see loose_deg)
     gate_accel: float = .1               # ... and m/s^2 of tilt and offset error
+    accel_noise: float = 0.0             # m/s^2/sqrt(Hz), if not 0: in place of noise.accel (motor vibration)
+    loose_deg: float = 0.0               # how far the IMU swings against the cameras (dampers), 1 sigma per axis
+    loose_mm: float = 0.0
+    loose_hz: float = 15.0               # ... and how fast
+    v_max: float = 20.0                  # m/s; beyond this, or these offsets, the estimate is nonsense: start again
+    ba_max: float = 2.0
+    bg_max: float = .3
     noise: imu.Noise = field(default_factory=imu.Noise)
 
 
@@ -251,6 +258,10 @@ class StereoVIO(StereoVO):
     def __init__(self, K, baseline, T_ci, settings=None):
         """T_ci: (rectified left) camera <- IMU."""
         super().__init__(K, baseline, settings or VioSettings())
+        s, two = self.s, 2 ** .5                                       # both ends of a link swing
+        s.noise = replace(s.noise, accel=s.accel_noise or s.noise.accel, loose_rot=two * np.radians(s.loose_deg),
+                          loose_v=two * s.loose_mm / 1000 * 2 * np.pi * s.loose_hz, loose_p=two * s.loose_mm / 1000)
+        self.restarts = 0
         self.T_ci, self.t, self.now = np.asarray(T_ci, float), np.zeros(0), None
         self.w, self.a = np.zeros((0, 3)), np.zeros((0, 3))
         self.bg, self.ba, self.g, self.v = np.zeros(3), np.zeros(3), None, None        # v: speed at the last picture
@@ -404,6 +415,12 @@ class StereoVIO(StereoVO):
         for k, T, v, bg, b_a in zip(win, T_cw, V, Bg, Ba):
             k.update(T_wc=geom.inv(T), v=v.copy(), bg=bg.copy(), ba=b_a.copy())
         self.T, self.v, self.bg, self.ba = win[-1]['T_wc'].copy(), V[-1].copy(), Bg[-1].copy(), Ba[-1].copy()
+        if not (np.linalg.norm(self.v) < s.v_max and np.abs(self.ba).max() < s.ba_max and np.abs(self.bg).max() < s.bg_max):
+            self.g = self.v = self.prior = self.free = None            # try_start needs start_kfs new links
+            self.pre = [None] * len(self.pre)
+            self.vel, self.restarts = np.eye(4), self.restarts + 1
+            self.vi_log.append(dict(frame=self.n, restart=True))
+            return
         for k, q in zip(win, pre):                                     # offsets moved far from those used: fold again
             if np.abs(k['bg'] - q.bg).max() > .005 or np.abs(k['ba'] - q.ba).max() > .05:
                 q.integrate(k['bg'], k['ba'])
