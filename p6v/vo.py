@@ -84,6 +84,7 @@ class Frame:
     ok: bool = True
     note: str = ''
     low: bool = False                    # pose from few points: do not lean on it
+    trust: str = ''                      # with an IMU: start, good, coast or bad (trust.py)
 
 
 @dataclass
@@ -137,6 +138,7 @@ class StereoVO:
         self.prev = None
         self.low_disp = None
         self.too_close = 0                       # points the last match_right found nearer than min_depth_m
+        self.kf_least = 0                        # no keyframe with fewer points than this (set by vio.py)
         self.n = 0
         self.ba_log = []
         self.vel = np.eye(4)                     # last frame-to-frame motion (camera frame), for the prediction
@@ -274,6 +276,8 @@ class StereoVO:
         d_all = np.r_[d_old[np.isfinite(d_old)], d]
         if len(d_all) >= 20:
             self.low_disp = float(np.percentile(d_all, 10))
+        if len(self.tr_uv) + len(pts) < self.kf_least:                 # nothing to see: with an IMU, wait instead
+            return 0
         if len(self.tr_uv) == 0 and len(pts) == 0:
             self.kfs.append(dict(T_wc=self.T.copy(), ids=np.zeros(0, int), uv=np.zeros((0, 2)), ur=np.zeros(0),
                                  frame=self.n))
@@ -424,7 +428,9 @@ class StereoVO:
             new = False                          # wait for the motion to ease: blurred frames make poor points
             self.held += 1
         if new:
+            had = len(self.kfs)
             self.keyframe(L, R)
+            new = len(self.kfs) > had
         return Frame(self.T.copy(), n_in, live, new, ok_pose, note, ok_pose and n_in < s.min_inliers)
 
 

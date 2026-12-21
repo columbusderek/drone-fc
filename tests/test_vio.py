@@ -104,6 +104,22 @@ class Vio(unittest.TestCase):
         self.assertLess(np.abs(part[1] - full[1][1:]).max(), 2e-3)
         self.assertLess(np.abs(part[3] - full[3][1:]).max(), 5e-3)
 
+    def test_blind_spell_is_carried_by_the_imu(self):
+        """No picture for 4 s: the pose follows the IMU, no empty keyframes, and what is known is kept."""
+        v = vio.StereoVIO(K, B, T_CI)
+        dark, t = np.full((480, 752), 17, np.uint8), np.arange(1, 5.0001, .005)
+        r = [reading(x, BG, BA) for x in t]
+        v.add_imu(t, np.array([x[0] for x in r]), np.array([x[1] for x in r]))
+        v.process(dark, dark, 1.)
+        v.T = geom.make_T(*pose(1.)) @ geom.inv(T_CI)
+        v.v, v.g, v.bg, v.ba = vel(1.), G.copy(), BG.copy(), BA.copy()
+        for x in np.arange(1.05, 4.9999, .05):
+            f = v.process(dark, dark, float(x))
+            self.assertFalse(f.ok)
+        self.assertEqual(len(v.kfs), 1)
+        self.assertIsNotNone(v.g)
+        self.assertLess(np.linalg.norm((f.T_world_cam @ T_CI)[:3, 3] - pose(4.95)[1]), .01)
+
 
 if __name__ == '__main__':
     unittest.main()

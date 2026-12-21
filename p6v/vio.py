@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from . import ba, geom, imu
+from .trust import Trust
 from .vo import Settings, StereoVO
 
 G0 = 9.81
@@ -19,6 +20,7 @@ G0 = 9.81
 class VioSettings(Settings):
     ba_window: int = 10
     kf_max: int = 6                      # pictures; at 20/s 0.3 s
+    kf_least: int = 15                   # points a keyframe needs once the IMU runs along
     start_kfs: int = 8                   # keyframes before gravity and speed are looked for
     max_depth_m: float = 12.0
     tilt_sigma: float = .003             # rad per window: how freely the oldest keyframe's tilt settles
@@ -178,7 +180,16 @@ def vi_adjust(T_cw, V, Bg, Ba, g, X, kf, lm, uv, ur, K, b, pre, T_ci, s, iters=8
         if lam > 1e4 or gain < 1e-4 * cost:
             break
     r, Xc, w, ri, rp = q
-    info = dict(cost0=float(cost0), cost=float(cost), steps=steps, obs=len(kf), imu_cost=float((ri ** 2).sum() / max(1, 9 * (m - 1))))
+    # how well the newest keyframe is known (1 sigma, from the last step's equations, without damping)
+    Hinv = np.linalg.inv(Hll + 1e-6 * np.eye(3))
+    S = H + 1e-9 * np.eye(N)
+    S[np.ix_(pose, pose)] -= (Wd.reshape(n, 6 * m, 3) @ Hinv).transpose(1, 0, 2).reshape(6 * m, 3 * n) @ W2.T
+    e, k = 1 / np.sqrt(np.maximum(np.diag(S), 1e-9)), 15 * (m - 1)
+    C = np.linalg.pinv(S * e[:, None] * e, hermitian=True, rcond=1e-13)[k:k + 9, k:k + 9] * e[k:k + 9, None] * e[k:k + 9]
+    sd = [float(np.sqrt(max(0, np.trace(C[i:i + 3, i:i + 3])))) for i in (0, 3, 6)]
+    links = (ri[:, :9] ** 2).sum(1) / 9
+    info = dict(sd_rot=sd[0], sd_pos=sd[1], sd_v=sd[2], link_new=float(links[-1]), link_max=float(links.max()),
+                vis_cost=float(r.ravel() @ r.ravel() / max(1, len(kf))), cost0=float(cost0), cost=float(cost), steps=steps, obs=len(kf), imu_cost=float((ri ** 2).sum() / max(1, 9 * (m - 1))))
     if leave is not None:
         H, gr = np.zeros((N, N)), np.zeros(N)
         Jl, Jr, Jg, J0, i0 = jac(*st)
@@ -235,7 +246,8 @@ class StereoVIO(StereoVO):
         self.T_ci, self.t, self.now = np.asarray(T_ci, float), np.zeros(0), None
         self.w, self.a = np.zeros((0, 3)), np.zeros((0, 3))
         self.bg, self.ba, self.g, self.v = np.zeros(3), np.zeros(3), None, None        # v: speed at the last picture
-        self.pre, self.windows, self.vi_log, self.kf_t = [], 0, [], []
+        self.pre, self.windows, self.vi_log, self.kf_t, self.signs = [], 0, [], [], []
+        self.trust = Trust()                                           # .level, .why, .speed_sd after each picture
         self.prior, self.first, self.spent = None, 0, np.zeros(0, bool)  # carrying: window start, points folded away
 
     def add_imu(self, t, w, a):
@@ -253,6 +265,8 @@ class StereoVIO(StereoVO):
 
     def process(self, L, R, t):
         last, self.now = self.now, t
+        u, _, vt = np.linalg.svd(self.T[:3, :3])                       # coasting multiplies rounding errors by 3 per picture
+        self.T[:3, :3] = u @ vt
         step = q = None
         if last is not None:
             q = self.between(last, t)
@@ -265,11 +279,32 @@ class StereoVIO(StereoVO):
                 else:
                     step = self.vel.copy()
                     step[:3, :3] = self.T_ci[:3, :3] @ q.dR @ self.T_ci[:3, :3].T
+        T_pred, had, v_pred = None if step is None or self.g is None else self.T @ step, len(self.tr_id), self.v
+        n_win = len(self.vi_log)
+        self.kf_least = self.s.kf_least if self.g is not None else 0     # blind: carry on with the IMU, keep the window
         f = super().process(L, R, step=step)
+        self.sign(f, T_pred, had, v_pred, 0 if last is None else t - last, self.vi_log[-1] if len(self.vi_log) > n_win else None)
         keep = self.t > min([t] + [x for x in self.kf_t[-1:] if x is not None]) - .05
         if keep.sum() < .7 * len(keep):
             self.t, self.w, self.a = self.t[keep], self.w[keep], self.a[keep]
         return f
+
+    def sign(self, f, T_pred, had, v_pred, dt, win):
+        """Warning signs of this picture, for the trust signal (trust.py)."""
+        h, w = self.prev.shape
+        uv = self.tr_uv
+        cells = len(set(zip((uv[:, 0] * 8 / w).astype(int), (uv[:, 1] * 5 / h).astype(int)))) if len(uv) else 0
+        q = dict(ok=bool(f.ok), low=bool(f.low), inliers=int(f.inliers), had=int(had), cells=cells, kf=bool(f.keyframe), dt=dt, started=self.g is not None)
+        if T_pred is not None and v_pred is not None:                  # vision (and the solve) against the IMU's step
+            q['step_mm'] = float(1000 * np.linalg.norm(f.T_world_cam[:3, 3] - T_pred[:3, 3]))
+            q['step_deg'] = float(np.degrees(geom.rotation_angle(T_pred[:3, :3].T @ f.T_world_cam[:3, :3])))
+            q['dv'] = float(np.linalg.norm(self.v - v_pred)) if self.v is not None else 0.
+        if win and 'sd_v' in win:
+            q.update({k: win[k] for k in ('sd_rot', 'sd_pos', 'sd_v', 'link_new', 'link_max', 'vis_cost', 'imu_cost', 'dropped')})
+        f.trust = q['trust'] = self.trust.update(q)
+        if self.trust.why:
+            q['why'] = self.trust.why
+        self.signs.append(q)
 
     # called by keyframe() when the new one is in self.kfs
     def adjust(self):

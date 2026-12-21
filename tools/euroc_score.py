@@ -69,6 +69,7 @@ def main():
     ap.add_argument('--gyro', action='store_true', help='ours: turn between pictures from the gyro as the starting guess')
     ap.add_argument('--start', type=int, default=0); ap.add_argument('--count', type=int)
     ap.add_argument('--tag', default='')
+    ap.add_argument('--fault', help='spoil the pictures for a while (ours only): kind:share:t0:t1, p6v/faults.py')
     ap.add_argument('--out', help='folder for the result file (default: beside the zip)')
     a = ap.parse_args()
     z = zipfile.ZipFile(a.zip)
@@ -110,6 +111,9 @@ def main():
               else StereoVO(P1[:3, :3], -P2[0, 3] / P2[0, 0], st))
         info = dict(f=P1[0, 0], baseline=-P2[0, 3] / P2[0, 0], settings=a.set)
 
+        from p6v.faults import Fault
+        fault = Fault(a.fault, P1[0, 0], info['baseline'], size) if a.fault else lambda t, L, R: (L, R)
+        rect = lambda s, L, R: fault(s, *(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)))
         aid, last_t = None, [None]
         if a.gyro:
             from p6v.gyro import GyroAid
@@ -129,11 +133,11 @@ def main():
                 e = int(np.searchsorted(it, s + 1e-6))
                 vo.add_imu(it[fed[0]:e], g[fed[0]:e, :3], g[fed[0]:e, 3:])
                 fed[0] = e
-                f = vo.process(*(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)), s)
+                f = vo.process(*rect(s, L, R), s)
                 return f.T_world_cam, f.ok
             dR = aid.turn(last_t[0], s) if aid and last_t[0] is not None else None
             T0 = vo.T.copy()
-            f = vo.process(*(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)), dR=dR)
+            f = vo.process(*rect(s, L, R), dR=dR)
             if dR is not None:
                 D = (geom.inv(T0) @ f.T_world_cam)[:3, :3]
                 turn_off.append(np.degrees(geom.rotation_angle(dR.T @ D)))
@@ -188,7 +192,7 @@ def main():
     gt = np.array([int(v) for v in g[:, 0]]); t0 = gt[0]
     G = np.array([geom.make_T(quat_R(*v[3:7]), v[:3]) @ TB0 for v in g[:, 1:].astype(float)])
     s = score(np.array([(t - t0) / 1e9 for t in ts]), np.array(Ts), (gt - t0) / 1e9, G)
-    s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), level=a.level, gyro=a.gyro, **info)
+    s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), fault=a.fault, signs=vo.signs if a.engine == 'ours_imu' else None, level=a.level, gyro=a.gyro, **info)
     tag = a.engine + ('_nv' if a.nvidia else '') + ('_level' if a.level else '') + ('_gyro' if a.gyro else '') + a.tag
     (Path(a.out or Path(a.zip).parent) / f'{Path(a.zip).stem}_{tag}.json').write_text(json.dumps(dict(s, t=ts, T=np.round(np.array(Ts), 6).tolist())))
     if a.engine == 'ours_imu':
