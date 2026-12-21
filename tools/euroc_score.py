@@ -1,7 +1,7 @@
 """Score a VO engine on EuRoC MAV drone flights (public dataset, ETH Zurich, doi 10.3929/ethz-b-000690084).
 
   python3 tools/euroc_score.py ~/parol6/data/euroc/V1_02_medium.zip --engine ours [--set max_depth_m=12] [--count N]
-  engines: ours | cu (cuVSLAM stereo) | cu_imu (cuVSLAM stereo + IMU), see p6v/cuvslam_vo.py
+  engines: ours | ours_imu (ours + IMU, p6v/vio.py) | cu (cuVSLAM stereo) | cu_imu (cuVSLAM stereo + IMU), see p6v/cuvslam_vo.py
   --nvidia DIR: NVIDIA's recalibration (re_sensor_cam0/cam1/imu0.yaml) instead of the dataset's own
 
 Error: rms position difference to the laser tracker / Vicon truth after the best turn + shift (no scaling) of the whole
@@ -63,12 +63,13 @@ def score(t, T, gt_t, gt_T, step_m=5.0):
 def main():
     import yaml                                                        # Jetson only; the tests need just score()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('zip'); ap.add_argument('--engine', choices=['ours', 'cu', 'cu_imu'], default='ours')
+    ap.add_argument('zip'); ap.add_argument('--engine', choices=['ours', 'ours_imu', 'cu', 'cu_imu'], default='ours')
     ap.add_argument('--set', action='append', default=[]); ap.add_argument('--nvidia')
     ap.add_argument('--level', action='store_true', help='even out brightness jumps between pictures')
     ap.add_argument('--gyro', action='store_true', help='ours: turn between pictures from the gyro as the starting guess')
     ap.add_argument('--start', type=int, default=0); ap.add_argument('--count', type=int)
     ap.add_argument('--tag', default='')
+    ap.add_argument('--out', help='folder for the result file (default: beside the zip)')
     a = ap.parse_args()
     z = zipfile.ZipFile(a.zip)
     rd = lambda n: z.read(n).decode()
@@ -88,9 +89,10 @@ def main():
     pics = pics[a.start:][:a.count]
     C = geom.make_T(np.eye(3))                                         # cam0 <- camera the engine reports
     imu, turn_off = [], []
-    if a.engine == 'ours':
+    if a.engine.startswith('ours'):
         from p6v.vo import Settings, StereoVO
-        st = Settings()
+        from p6v.vio import StereoVIO, VioSettings
+        st = VioSettings() if a.engine == 'ours_imu' else Settings()
         for kv in a.set:
             k, v = kv.split('=', 1)
             cur = getattr(st, k)
@@ -98,12 +100,14 @@ def main():
         X = geom.inv(T01)
         sr = cv2.fisheye.stereoRectify if a.nvidia else cv2.stereoRectify
         und = cv2.fisheye.initUndistortRectifyMap if a.nvidia else cv2.initUndistortRectifyMap
-        o = (sr(K[0], D[0], K[1], D[1], size, X[:3, :3], X[:3, 3], flags=cv2.CALIB_ZERO_DISPARITY, balance=0.) if a.nvidia
-             else sr(K[0], D[0], K[1], D[1], size, X[:3, :3], X[:3, 3], flags=cv2.CALIB_ZERO_DISPARITY, alpha=0))
+        o = (sr(K[0], D[0], K[1], D[1], size, X[:3, :3], X[:3, 3:], flags=cv2.CALIB_ZERO_DISPARITY, balance=0.) if a.nvidia
+             else sr(K[0], D[0], K[1], D[1], size, X[:3, :3], X[:3, 3:], flags=cv2.CALIB_ZERO_DISPARITY, alpha=0))
         R1, R2, P1, P2 = o[:4]
         maps = [und(k, d, R, P[:3, :3], size, cv2.CV_32FC1) for k, d, R, P in zip(K, D, (R1, R2), (P1, P2))]
         C = geom.make_T(R1.T)
-        vo = StereoVO(P1[:3, :3], -P2[0, 3] / P2[0, 0], st)
+        T_ci = geom.make_T(R1) @ (T0I if a.nvidia else geom.inv(TB0))              # rectified left camera <- IMU
+        vo = (StereoVIO(P1[:3, :3], -P2[0, 3] / P2[0, 0], T_ci, st) if a.engine == 'ours_imu'
+              else StereoVO(P1[:3, :3], -P2[0, 3] / P2[0, 0], st))
         info = dict(f=P1[0, 0], baseline=-P2[0, 3] / P2[0, 0], settings=a.set)
 
         aid, last_t = None, [None]
@@ -113,8 +117,20 @@ def main():
             g = np.array([r[:4] for r in rows('mav0/imu0/data.csv')], object)
             aid.add((g[:, 0].astype(np.int64) - pics[0][0]) / 1e9, g[:, 1:].astype(float))
 
+        if a.engine == 'ours_imu':
+            g = np.array([r[:7] for r in rows('mav0/imu0/data.csv')], object)
+            g = g[g[:, 0].astype(np.int64) > pics[0][0] - 10 ** 8]
+            it = (g[:, 0].astype(np.int64) - pics[0][0]) / 1e9
+            g, fed = g[:, 1:].astype(float), [0]
+
         def step(t, L, R):
             s = (t - pics[0][0]) / 1e9
+            if a.engine == 'ours_imu':
+                e = int(np.searchsorted(it, s + 1e-6))
+                vo.add_imu(it[fed[0]:e], g[fed[0]:e, :3], g[fed[0]:e, 3:])
+                fed[0] = e
+                f = vo.process(*(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)), s)
+                return f.T_world_cam, f.ok
             dR = aid.turn(last_t[0], s) if aid and last_t[0] is not None else None
             T0 = vo.T.copy()
             f = vo.process(*(cv2.remap(i, *m, cv2.INTER_LINEAR) for i, m in zip((L, R), maps)), dR=dR)
@@ -174,7 +190,16 @@ def main():
     s = score(np.array([(t - t0) / 1e9 for t in ts]), np.array(Ts), (gt - t0) / 1e9, G)
     s.update(lost=lost, ms=float(np.median(ms)), seq=Path(a.zip).stem, engine=a.engine, nvidia_cal=bool(a.nvidia), level=a.level, gyro=a.gyro, **info)
     tag = a.engine + ('_nv' if a.nvidia else '') + ('_level' if a.level else '') + ('_gyro' if a.gyro else '') + a.tag
-    Path(str(a.zip)[:-4] + f'_{tag}.json').write_text(json.dumps(dict(s, t=ts, T=np.round(np.array(Ts), 6).tolist())))
+    (Path(a.out or Path(a.zip).parent) / f'{Path(a.zip).stem}_{tag}.json').write_text(json.dumps(dict(s, t=ts, T=np.round(np.array(Ts), 6).tolist())))
+    if a.engine == 'ours_imu':
+        go = [x for x in vo.vi_log if 'start' in x]
+        on = [x for x in vo.vi_log if 'imu_cost' in x]
+        gs = np.array([x['g'] for x in on]) if on else np.zeros((1, 3)) + 1
+        gs = gs / np.linalg.norm(gs, axis=1)[:, None]
+        print('  gravity turned by', round(float(np.degrees(np.arccos(np.clip(gs @ gs[0], -1, 1))).max()), 2), 'deg in the map')
+        print('  start tries', len(go), 'ok at picture', [x['frame'] for x in go if x['start']], '; windows', len(on), '; IMU misfit median',
+              round(float(np.median([x['imu_cost'] for x in on])), 2) if on else None,
+              '; last', {k: np.round(on[-1][k], 3).tolist() for k in ('bg', 'ba', 'g')} if on else go[-1:])
     print(f"{s['seq']:16s} {tag:14s} ATE {s['ate_m']:.3f} m (max {s['max_m']:.2f}), "
           f"path {s['path_m']:.0f} m, lost {lost}/{len(pics)}, {s['ms']:.1f} ms"
           + (f", VO turn against gyro: median {np.median(turn_off):.3f}, 99 % {np.percentile(turn_off, 99):.2f} deg, "

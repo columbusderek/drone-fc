@@ -56,6 +56,7 @@ class Settings:
     low_share: float = .7                # ... share of the tracks that must agree
     kf_gap: int = 5                      # frames between keyframes asked for only because points are few
     kf_keep: float = .6                  # new keyframe when live tracks or inliers fall below this share of the
+    kf_max: int = 0                      # a keyframe at the latest after this many frames (0: no limit)
     kf_min: int = 60                     # keyframe's own points, or below kf_min; and only once the image has moved
     kf_move_px: float = 8.0              # median track displacement since the keyframe
     max_depth_m: float = 3.0
@@ -360,9 +361,10 @@ class StereoVO:
         fit = np.linalg.norm(proj - uv, axis=1) < 2 * s.ransac_px
         return geom.from_rvec(rv, tv), fit
 
-    def process(self, L, R, dR=None):
+    def process(self, L, R, dR=None, step=None):
         """One rectified pair. Returns Frame (pose of this camera in the world). dR: turn since the last pair from a
-        gyro (last camera <- this camera, p6v/gyro.py), used instead of the last turn as the starting guess."""
+        gyro (last camera <- this camera, p6v/gyro.py), used instead of the last turn as the starting guess.
+        step: the whole motion instead (4x4, from an IMU, p6v/vio.py); also carried on for as long as the pose is lost."""
         self.n += 1
         s = self.s
         if not self.kfs:
@@ -370,14 +372,16 @@ class StereoVO:
             self.prev = L
             return Frame(self.T.copy(), n, n, True, n >= s.min_inliers, '' if n >= s.min_inliers else 'few points')
         ok_pose, note, n_in = True, '', 0
-        step = self.vel.copy() if s.predict else np.eye(4)
-        if dR is not None:
-            step[:3, :3] = dR
+        known = step is not None
+        if not known:
+            step = self.vel.copy() if s.predict else np.eye(4)
+            if dR is not None:
+                step[:3, :3] = dR
         T_pred = self.T @ step
         T_cw_pred = geom.inv(T_pred)
         if len(self.tr_uv):
             guess = None
-            if s.predict or dR is not None:
+            if s.predict or dR is not None or known:
                 Xc = (T_cw_pred[:3, :3] @ self.X[self.tr_id].T).T + T_cw_pred[:3, 3]
                 front = Xc[:, 2] > .05
                 guess = self.tr_uv.copy()
@@ -394,7 +398,7 @@ class StereoVO:
         if T_cw is None:
             ok_pose, note = False, note or f'pose lost ({len(self.tr_id)} tracks): kept the last pose'
             self.lost += 1
-            if self.lost <= s.coast:             # new points are placed from this pose: standing still would bend the path
+            if self.lost <= s.coast or known:             # new points are placed from this pose: standing still would bend the path
                 self.T = T_pred
             else:
                 self.vel = np.eye(4)
@@ -414,7 +418,8 @@ class StereoVO:
         moved = np.median(np.linalg.norm(self.tr_uv - self.kf_uv[j], axis=1)) if live else np.inf
         weak = live < max(s.kf_min, s.kf_keep * n0)
         few = n_in < s.min_inliers + 10 and self.n - self.kfs[-1]['frame'] >= s.kf_gap
-        new = not ok_pose or (weak and moved > s.kf_move_px) or few
+        late = s.kf_max > 0 and self.n - self.kfs[-1]['frame'] >= s.kf_max
+        new = not ok_pose or (weak and moved > s.kf_move_px) or few or late
         if new and ok_pose and self.speed > s.fast_px and live >= s.kf_must and n_in >= s.kf_must:
             new = False                          # wait for the motion to ease: blurred frames make poor points
             self.held += 1

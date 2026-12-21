@@ -45,6 +45,31 @@ def _robust(r, k):
     return w, cost.sum(), e
 
 
+def normal_equations(T, Xc, r, w, kf, lm, has_r, K, b, sig, m, n):
+    """Weighted normal equations of the sightings: pose blocks Hpp (m,6,6), gp, point blocks Hll (n,3,3), gl, and the
+    coupling Wd (n,m,6,3)."""
+    fx, fy = K[0, 0], K[1, 1]
+    z = Xc[:, 2]
+    J = np.zeros((len(kf), 3, 3))
+    J[:, 0, 0] = fx / z; J[:, 0, 2] = -fx * Xc[:, 0] / z ** 2
+    J[:, 1, 1] = fy / z; J[:, 1, 2] = -fy * Xc[:, 1] / z ** 2
+    J[:, 2, 0] = fx / z; J[:, 2, 2] = -fx * (Xc[:, 0] - b) / z ** 2
+    J[~has_r, 2] = 0
+    J /= sig[:, None, None]
+    Jp = np.concatenate([-J @ skew(Xc), J], 2)                    # (k,3,6)
+    Jl = J @ T[kf, :3, :3]                                        # (k,3,3)
+    wr = w[:, None] * r
+    Hpp = np.zeros((m, 6, 6)); gp = np.zeros((m, 6))
+    Hll = np.zeros((n, 3, 3)); gl = np.zeros((n, 3))
+    np.add.at(Hpp, kf, w[:, None, None] * np.einsum('kri,krj->kij', Jp, Jp))
+    np.add.at(gp, kf, np.einsum('kri,kr->ki', Jp, wr))
+    np.add.at(Hll, lm, w[:, None, None] * np.einsum('kri,krj->kij', Jl, Jl))
+    np.add.at(gl, lm, np.einsum('kri,kr->ki', Jl, wr))
+    Wd = np.zeros((n, m, 6, 3))
+    Wd[lm, kf] = w[:, None, None] * np.einsum('kri,krj->kij', Jp, Jl)
+    return Hpp, gp, Hll, gl, Wd
+
+
 def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0, sigma=None):
     """T_cw (m,4,4); X (n,3); per observation: keyframe index kf (k,), point index lm (k,), uv (k,2), ur (k,) nan
     where the right eye has no match; sigma (k,) the sighting's uncertainty in px units (1 = normal; larger for
@@ -56,31 +81,13 @@ def bundle_adjust(T_cw, X, kf, lm, uv, ur, K, b, fixed=1, iters=10, huber_px=1.0
     m, n = len(T), len(X)
     has_r = np.isfinite(ur)
     meas = np.column_stack([uv, np.where(has_r, ur, 0)])
-    fx, fy = K[0, 0], K[1, 1]
     free = np.arange(fixed, m)
     sig = np.ones(len(kf)) if sigma is None else np.asarray(sigma, float)
     r, Xc = _residuals(T, X, kf, lm, meas, has_r, K, b, sig)
     w, cost, _ = _robust(r, huber_px)
     cost0, lam, steps = cost, 1e-3, 0
     for _ in range(iters):
-        z = Xc[:, 2]
-        J = np.zeros((len(kf), 3, 3))
-        J[:, 0, 0] = fx / z; J[:, 0, 2] = -fx * Xc[:, 0] / z ** 2
-        J[:, 1, 1] = fy / z; J[:, 1, 2] = -fy * Xc[:, 1] / z ** 2
-        J[:, 2, 0] = fx / z; J[:, 2, 2] = -fx * (Xc[:, 0] - b) / z ** 2
-        J[~has_r, 2] = 0
-        J /= sig[:, None, None]
-        Jp = np.concatenate([-J @ skew(Xc), J], 2)                    # (k,3,6)
-        Jl = J @ T[kf, :3, :3]                                        # (k,3,3)
-        wr = w[:, None] * r
-        Hpp = np.zeros((m, 6, 6)); gp = np.zeros((m, 6))
-        Hll = np.zeros((n, 3, 3)); gl = np.zeros((n, 3))
-        np.add.at(Hpp, kf, w[:, None, None] * np.einsum('kri,krj->kij', Jp, Jp))
-        np.add.at(gp, kf, np.einsum('kri,kr->ki', Jp, wr))
-        np.add.at(Hll, lm, w[:, None, None] * np.einsum('kri,krj->kij', Jl, Jl))
-        np.add.at(gl, lm, np.einsum('kri,kr->ki', Jl, wr))
-        Wd = np.zeros((n, m, 6, 3))
-        Wd[lm, kf] = w[:, None, None] * np.einsum('kri,krj->kij', Jp, Jl)
+        Hpp, gp, Hll, gl, Wd = normal_equations(T, Xc, r, w, kf, lm, has_r, K, b, sig, m, n)
         while True:
             Hll_d = Hll + lam * Hll * np.eye(3) + 1e-9 * np.eye(3)
             Hinv = np.linalg.inv(Hll_d)
