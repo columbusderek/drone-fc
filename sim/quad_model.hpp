@@ -18,7 +18,7 @@ struct QuadParams {
     fc::MixerGeometry geom = fc::kDeadcatGeometry;  // motor positions from the centre of mass
     float k_thrust = 4.6e-6f;                 // N / (rad/s)^2  -> 24.5 N (2.5 kg) per motor at w_max
     float k_torque = 0.015f * 4.6e-6f;        // N m / (rad/s)^2 (yaw reaction)
-    float w_max = 2300.0f;                    // rad/s at full command (~22 krpm, 2807 1300KV on 6S)
+    float w_max = 2300.0f;                    // rad/s at full command (~22 krpm, 2806.5 1300KV on 6S)
     float motor_tau_up = 0.030f;              // s, first-order spin-up lag
     float motor_tau_down = 0.040f;            // s, spin-down (BLHeli_32 active braking)
     float rotor_inertia = 2.5e-5f;            // kg m^2 per rotor (adds yaw torque on spin changes)
