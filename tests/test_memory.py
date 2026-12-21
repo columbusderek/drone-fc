@@ -89,9 +89,36 @@ class Remember(unittest.TestCase):
 
     def test_blind_flight_makes_it_unsure(self):
         m = self.start()
-        for k in range(80):                                            # 4 s
+        for k in range(80):                                            # 4 s: really 0.15-0.8 m off on EuRoC
             m.move(pose(.01 * k), UP, .05, 'bad', False)
-        self.assertGreater(np.sqrt(m.P[0, 0]), .8)
+        dark = np.sqrt(np.trace(m.P[:3, :3]))
+        self.assertTrue(.5 < dark < 1.2, dark)
+        for k in range(20):                                            # sees again, still called bad: no longer growing
+            m.move(pose(.8), UP, .05, 'bad', True)
+        self.assertLess(np.sqrt(np.trace(m.P[:3, :3])), dark + .05)
+
+    def test_looking_again_does_not_make_it_exact(self):
+        """Looks from the same place share their errors: the claim stops falling well above a tenth of one look's."""
+        m = self.start()
+        self.wander(m, pose(.3))
+        m.look(seen(pose(.3)))
+        one = np.sqrt(np.trace(m.P[:3, :3]))
+        for _ in range(50):
+            m.look(seen(pose(.3)))
+        self.assertGreater(np.sqrt(np.trace(m.P[:3, :3])), .5 * one)
+
+    def test_a_look_that_disagrees_counts_for_less(self):
+        m = self.start()
+        self.wander(m, pose(.3))
+        P0, T0 = m.P.copy(), m.last.copy()
+        left = []
+        for off in (0., .25):
+            m.P, m.last, m.C = P0.copy(), T0 @ pose(off), np.eye(4)
+            m.T = m.last.copy()
+            if m.look(seen(pose(.3))):
+                left.append(np.trace(m.P[:3, :3]))
+        self.assertEqual(len(left), 2)
+        self.assertGreater(left[1], left[0])
 
     def test_far_views_are_forgotten(self):
         m = self.start()

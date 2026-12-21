@@ -176,7 +176,7 @@ def main():
                 L, R = rect(s, L, R)
                 f = vo.process(L, R, s)
                 if (mem or tape is not None) and vo.g is not None:
-                    e = dict(T=f.T_world_cam.copy(), up=-vo.g, t=s, level=f.trust, ok=f.ok, img=L if f.keyframe else None, left=vo.leaving[:], n=vo.n)
+                    e = dict(T=f.T_world_cam.copy(), up=-vo.g, t=s, level=f.trust, ok=f.ok, img=L if f.keyframe else None, left=vo.leaving[:], n=vo.n, sign=dict(vo.signs[-1]))
                     vo.leaving.clear()
                     if tape is not None:
                         tape.append(e)

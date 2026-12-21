@@ -21,10 +21,10 @@ from . import geom, imu
 
 @dataclass
 class MemorySettings:
-    walk_m: float = .010                 # drift of the estimate below: m per sqrt(m flown), 1 sigma per axis
-    walk_deg: float = .05                # ... deg per sqrt(m flown), about the vertical
+    walk_m: float = .020                 # drift of the estimate below: m per sqrt(m flown), 1 sigma per axis
+    walk_deg: float = .13                # ... deg per sqrt(m flown), about the vertical
     walk_s: float = .002                 # ... and m per sqrt(s), standing still
-    blind_acc: float = .15               # while blind the speed goes off by this much per second (m/s^2, 1 sigma) ...
+    blind_acc: float = .06               # while blind the speed goes off by this much per second (m/s^2, 1 sigma) ...
     bad_v: float = .3                    # ... and by this (m/s) while it is bad for another reason
     look_n: int = 3                      # views tried per keyframe
     max_pts: int = 120                   # patches kept per view
@@ -41,6 +41,8 @@ class MemorySettings:
     min_share: float = .5                # of the patches found
     floor_m: float = .03                 # a look is never better than this
     floor_deg: float = .2
+    common: float = .3                   # share of a look's error that the next look at the same place has too
+    doubt: bool = True                   # a look that disagrees more than it should counts for less
     gate: float = 23.5                   # chi-square, 4 numbers, 99.99 %
     near_share: float = .12              # no new view within this share of the scene's distance of an old one ...
     near_deg: float = 10.0               # ... looking the same way
@@ -55,7 +57,7 @@ class Memory:
         self.P = np.zeros((4, 4))                                      # shift (3), turn about up (1), at the camera
         self.T, self.last, self.up = np.eye(4), None, None
         self.views, self.log, self.ways = [], [], {}
-        self.blind_s = self.blind_m = 0.0
+        self.blind_s, self.blind_m, self.dark = 0.0, 0.0, False
         self.sum_q = np.zeros(4)                                       # all drift allowed so far (variances)
         self.n = 0
 
@@ -73,7 +75,8 @@ class Memory:
             way = np.linalg.norm(d)
             q = np.r_[np.full(3, s.walk_m ** 2 * way + s.walk_s ** 2 * dt), np.radians(s.walk_deg) ** 2 * way]
             self.blind_s = 0.0 if ok else self.blind_s + dt
-            v = max(s.blind_acc * self.blind_s if self.blind_s > .3 else 0., s.bad_v if level == 'bad' else 0.)
+            self.dark = level == 'bad' and self.dark or self.blind_s > .3   # bad because it was blind: over once it sees again
+            v = s.blind_acc * self.blind_s if self.blind_s > .3 else s.bad_v if level == 'bad' and not self.dark else 0.
             if v:                                                      # goes on in one direction: adds up, not as a walk
                 q[:3] += (self.blind_m + v * dt) ** 2 - self.blind_m ** 2
                 self.blind_m += v * dt
@@ -260,12 +263,15 @@ class Memory:
         y = np.r_[T[:3, 3] - self.T[:3, 3], turn @ self.up]
         tilt = np.linalg.norm(turn - self.up * (turn @ self.up))
         D = clip(self.P - self.carry(v))
-        S = np.linalg.inv(D + R)
-        q.update(off_mm=float(1000 * np.linalg.norm(y[:3])), sd_mm=float(1000 * np.sqrt(np.trace(R[:3, :3]))), chi=float(y @ S @ y), tilt=float(np.degrees(tilt)))
-        if q['chi'] > s.gate or tilt > np.radians(2):
+        chi = float(y @ np.linalg.solve(D + R, y))
+        q.update(off_mm=float(1000 * np.linalg.norm(y[:3])), sd_mm=float(1000 * np.sqrt(np.trace(R[:3, :3]))), chi=chi, tilt=float(np.degrees(tilt)))
+        if chi > s.gate or tilt > np.radians(2):
             q['why'] = 'does not fit'
             return False
-        G = D @ S
+        if s.doubt:
+            R = R * max(1., chi / 4)
+        D = clip(D - s.common * R)                                     # looking again and again does not make it exact
+        G = D @ np.linalg.inv(D + (1 - s.common) * R)
         self.shift(G @ y)
         self.P = clip(self.P - G @ D)
         v['used'] += 1
