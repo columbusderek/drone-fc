@@ -1,10 +1,10 @@
 """Capture station for the registration route (plan Step 4); runs on the Jetson.
 
-    ~/parol6/parol6-generic/run_capture_station.sh            # on the Jetson (desktop terminal or ssh)
+    ~/parol6/drone-fc/run_capture_station.sh            # on the Jetson (desktop terminal or ssh)
 
 Owns the camera while it runs: close the focus viewer / track_cube first, and do not start those until
-this is stopped (Ctrl+C).  Listens on TCP port 50660 for the PC (host/arm.py `register` command, or
-host/capture_client.py ping|capture), and saves each capture to
+this is stopped (Ctrl+C).  Listens on TCP port 50660 for the PC (parol6-generic/host/arm.py `register` command, or
+parol6-generic/host/capture_client.py ping|capture), and saves each capture to
 ~/parol6/data/register_<date>_<time>/[<route log name>/] (capture_NN.json + left_NN.png / right_NN.png).
 --source DIR replays a folder of left_*.png / right_*.png pairs instead of the camera (tests).
 """

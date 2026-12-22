@@ -1,10 +1,10 @@
-# drone-fc
+# drone-fc: flight controller, frame and stereo vision
 
 Our own flight-controller firmware (C++17) for the 7" 6S vision quad: STM32H7 (NUCLEO-H753ZI for
 development, STM32H743VIT6 on the custom PCB), BMI088, BMP581, u-blox M10 + compass, FS-iA6B on
 i-BUS, Velox V50A 4-in-1 on DShot600 with bidirectional RPM. Not Betaflight, PX4 or ArduPilot.
 
-**Read [AGENTS.md](AGENTS.md) first (safety rules).** Architecture, loop rates and the D0–D9 plan:
+**Read [AGENTS.md](AGENTS.md) first (safety rules).** Goal, decisions, where things live: [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Architecture, loop rates and the D0–D9 plan:
 [docs/FC_FIRMWARE.md](docs/FC_FIRMWARE.md).
 
 ```
@@ -16,6 +16,9 @@ sim/      PC SITL: rigid-body quad model + scenarios, runs core/ headless, write
 tests/    unit tests (own tiny harness, no downloads)
 tools/    plot_log.py (log plots), env.ps1 (puts the build tools on PATH)
 cmake/    arm-none-eabi.cmake toolchain file
+hw/       flight-controller board (KiCad), sensor rig, frame and camera tilt
+vision/   stereo vision on the Jetson: capture, calibration, depth, odometry, landmark memory (own README)
+run_*.sh  vision launchers for the Jetson; run_*.bat, make_*.bat, setup_vision_env.bat: for the PC
 ```
 
 ## Tools

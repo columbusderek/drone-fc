@@ -8,4 +8,4 @@
 - **Stereo:** `T_right_left` maps left-camera points into the right camera (OpenCV `stereoCalibrate` R, T). Baseline = |t|.
 - **Lens model:** OpenCV pinhole + 5-term distortion (k1, k2, p1, p2, k3) unless a file says otherwise.
 - **Calibration file:** `p6v.stereo_calibration/1` JSON: `image_size`, `board`, `left/right {K, dist}`, `T_right_left`, `baseline_m`, `rectification {R1, R2, P1, P2, Q, roi_*}`, `essential`, `fundamental`, `report`, `views_used`, `created`.
-- **Arm joint angles** (from `host/`): `phi` = firmware-zero degrees, see docs/MOVE_JOINTS_SPEC.md; converted to model q by `host/fw_collision_limits.py`.
+- **Arm joint angles** (from `parol6-generic/host/`): `phi` = firmware-zero degrees, see parol6-generic/docs/MOVE_JOINTS_SPEC.md; converted to model q by `parol6-generic/host/fw_collision_limits.py`.

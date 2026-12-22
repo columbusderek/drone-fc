@@ -5,7 +5,7 @@ One replay is weak evidence: on the dark bench a start 40 frames later changes t
     python tools/vo_sweep.py <clips folder> out.json "" "coast=0" "support_min=4,support_floor=80"
 
 Clips folder: <run>/ with frames.bin, frames.csv, record.json (a cut of a recording that starts ~150 frames before its
-first scored stop) and truth.json from host/vo_clip_truth.py. "" is the default settings.
+first scored stop) and truth.json from parol6-generic/host/vo_clip_truth.py. "" is the default settings.
 """
 import sys,json,os,cv2,numpy as np,time
 from multiprocessing import Pool

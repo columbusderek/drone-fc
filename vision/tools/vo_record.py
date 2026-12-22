@@ -1,6 +1,6 @@
 """Visual odometry recorder (plan Step 8), on the Jetson, head on the wrist.
 
-    ~/parol6/parol6-generic/run_vo_record.sh            # on the Jetson (desktop terminal or ssh)
+    ~/parol6/drone-fc/run_vo_record.sh            # on the Jetson (desktop terminal or ssh)
 
 Owns the camera while it runs (close the depth/focus viewers first; Ctrl+C stops it). Answers the PC's `register`
 / `capture` on TCP port 50660 with a mark of the still stop, and writes frame pairs only while a route runs (the

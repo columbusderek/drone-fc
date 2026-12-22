@@ -1,7 +1,7 @@
 """Live view of both eyes with a focus score per eye, for setting the M12 lenses.
 
 On the Jetson's own monitor (from a terminal on its desktop):
-  python3 tools/focus_view.py --window             # or ~/parol6/parol6-generic/run_focus_view.sh
+  python3 tools/focus_view.py --window             # or ~/parol6/drone-fc/run_focus_view.sh
   keys: r reset peaks   [ ] exposure down/up   1 2 3 ROI small/medium/large   q or Esc quit
 In a browser on the PC instead (the cameras stay on the Jetson):
   python3 tools/focus_view.py                      # B0266 side-by-side on /dev/video0

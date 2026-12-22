@@ -1,9 +1,11 @@
-# AGENTS.md — drone-fc
+# AGENTS.md — drone (flight controller, frame, stereo vision)
 
 Read this before touching the repo, whichever agent or tool you are.
 
 Our own flight-controller firmware in C++ for the 7" 6S quad (about 1.74 kg AUW).
-Not Betaflight, PX4 or ArduPilot. Project-wide context: `C:\Projects\parol6\code\parol6-generic\docs\PROJECT_CONTEXT.md`.
+Not Betaflight, PX4 or ArduPilot. Project-wide context: [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md).
+The stereo vision that runs on the Jetson is in `vision/` (since 2026-12-22). The arm that tests it is a separate repo,
+`../parol6-generic`; it reads `vision/configs/`, so run its host tests after changing those files.
 Design: "Drone design" tab of https://claude.ai/artifact/K25BQRCGFXitFj7pCeSkas.
 Architecture, loop rates and the D0–D9 plan: [docs/FC_FIRMWARE.md](docs/FC_FIRMWARE.md).
 
@@ -36,6 +38,16 @@ disarm switch is tested before every session; first power-ups go through a smoke
 - Changing `core/include/fc/log_record.hpp` means bumping `kLogVersion` and updating
   `tools/plot_log.py` to match.
 - Run `ctest` and the sim scenarios after every change to `core/`.
+
+## Vision and the Jetson
+
+- After a change in `vision/`: `python -m unittest discover -s tests -t .` from `vision/`, in the `parol6-vision` env.
+- Jetson (Orin Nano Super, `derek-jetson`, 192.168.1.98; clone at `~/parol6/drone-fc`): read docs/JETSON_HANDOFF.md first.
+- Never unhold, upgrade or reinstall the kernel packages (nvidia-l4t-kernel, -dtbs, -headers), never change the apt source
+  from r36.4, never `do-release-upgrade`, never flash firmware/QSPI: the Arducam camera driver is prebuilt for this exact
+  kernel (L4T 36.4.4). Ask Derek before any apt-mark, bootloader, extlinux, device-tree or nvpmodel change.
+- One user of the camera at a time.
+- Large data (recordings, calibration sets) goes under `~/parol6/data`, not into git.
 
 ## Commits
 

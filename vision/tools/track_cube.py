@@ -1,7 +1,7 @@
 """Live pose of the marker cube from the calibrated stereo head (plan Step 4, Mode A).
 
 On the Jetson's monitor (terminal on its desktop):
-  ~/parol6/parol6-generic/run_track_cube.sh                 # window + console
+  ~/parol6/drone-fc/run_track_cube.sh                 # window + console
   keys: s start/stop a static run (repeatability)   c clear   q or Esc quit
 Over ssh, no window:
   python3 tools/track_cube.py --headless --static 300        # 300 frames, then the repeatability report

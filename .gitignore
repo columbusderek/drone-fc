@@ -12,3 +12,7 @@ hw/kicad/fab/gerber/
 
 # made by hw/frame/make_frame.py (the flat DXF patterns are kept)
 hw/frame/out/*.stl
+
+# vision: keep the CAD previews; vision/.gitignore covers the rest
+!vision/cad/*.png
+vision/cad/stereo_head.stl

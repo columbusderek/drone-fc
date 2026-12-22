@@ -1,4 +1,4 @@
-"""Score VO runs against a reference run, and VO while the camera stands still (docs/SESSION_MOVERS_LIGHT.md).
+"""Score VO runs against a reference run, and VO while the camera stands still (parol6-generic/docs/SESSION_MOVERS_LIGHT.md).
 
     python3 tools/vo_score.py <recording folder> [--ref RUN] [--run RUN ...] [--base RUN=mm,deg] [--hold RUN ...]
 

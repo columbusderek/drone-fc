@@ -39,7 +39,7 @@ class Settings:
     unique_ratio: float = .95            # second-best peak (outside +-2 px) must be below ratio * best
     # Optional: keep a disparity only if its neighbours agree (look-alike keyboard keys matched to the wrong key read
     # 0.25 m as up to 1.8 m). Off: it helps where points are plenty and hurts where they are few (2026-12-18, stops
-    # 2-4 of three recordings from three starts each, docs/FOLLOW_UP.md). 4 neighbours, floor 80 was the best tried.
+    # 2-4 of three recordings from three starts each, parol6-generic/docs/FOLLOW_UP.md). 4 neighbours, floor 80 was the best tried.
     support_k: int = 8                   # nearest points asked ...
     support_min: int = 0                 # ... how many must agree (0: off)
     support_tol: float = .12             # ... within this share of the disparity (at least 4 px)

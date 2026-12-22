@@ -6,7 +6,7 @@ For every mark in marks.jsonl: the ChArUco board (configs/depth_target_letter.js
 pair saved with the mark, its pose in the left camera from the triangulated corners (p6v.depth.board_plane, the
 stereo calibration's spacing; misfit in mm) and the left eye alone (PnP, printed size) for comparison. Writes
 handeye_boards.json next to marks.jsonl, with each mark's meta (the arm's pulses and phi at the stop).
-host/hand_eye.py solves the camera on the holder from it.
+parol6-generic/host/hand_eye.py solves the camera on the holder from it.
 """
 import argparse
 import json

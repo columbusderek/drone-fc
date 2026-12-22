@@ -5,7 +5,7 @@
 Frames: <folder>/<run>/frames.bin if the run has its own (recorder after 2026-12-16 noon), else <folder>/frames.bin.
 Span: by default from the run's first mark to its last (the arm is still at both). Rectified at half size with the
 current configs/stereo_calibration.json. Writes vo_<run>.json next to marks.jsonl: one pose per frame (rectified
-left camera, world = the first frame), with inliers / tracks / keyframes, plus the run's marks. host/vo_eval.py
+left camera, world = the first frame), with inliers / tracks / keyframes, plus the run's marks. parol6-generic/host/vo_eval.py
 compares it with the arm.
 """
 import argparse
