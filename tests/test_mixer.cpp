@@ -134,8 +134,22 @@ TEST(mixer, deadcat_hover_has_no_torque) {
     CHECK_NEAR(w.roll, 0.0, 1e-6);
     CHECK_NEAR(w.pitch, 0.0, 1e-6);
     CHECK_NEAR(w.yaw, 0.0, 1e-6);
-    // Centre of mass is nearer the front pair, so the front motors carry more of the weight.
+    // Centre of mass midway between the pairs: every motor carries the same.
+    for (float m : o.motor) CHECK_NEAR(m, 0.5, 1e-5);
+}
+
+TEST(mixer, off_centre_mass_shares_the_weight) {
+    // Centre of mass 10 mm nearer the front pair: the front motors carry more, still no torque.
+    MixerGeometry g = kDeadcatGeometry;
+    for (auto& m : g.motor) m.x -= 0.010f;
+    const Mixer mx = make(g);
+    const MixerOutput o = mx.mix({0.5f, 0, 0, 0});
+    const Wrench w = wrench(g, o.motor);
     CHECK(o.motor[0] > o.motor[1] && o.motor[3] > o.motor[2]);
+    CHECK_NEAR(w.thrust / 4.0, 0.5, 1e-5);
+    CHECK_NEAR(w.roll, 0.0, 1e-6);
+    CHECK_NEAR(w.pitch, 0.0, 1e-6);
+    CHECK_NEAR(w.yaw, 0.0, 1e-6);
 }
 
 TEST(mixer, deadcat_each_axis_is_pure) {
@@ -173,7 +187,7 @@ TEST(mixer, deadcat_coefficient_shape) {
     // Yaw: the narrow rear pair moves more (front/rear = y_rear / y_front), otherwise the wide
     // front pair's thrust change would roll the quad on every yaw command.
     CHECK_NEAR(std::fabs(mx.yaw_coef(1)), 1.0, 1e-5);
-    CHECK_NEAR(std::fabs(mx.yaw_coef(0)), 0.100 / 0.145, 1e-4);
+    CHECK_NEAR(std::fabs(mx.yaw_coef(0)), 0.105 / 0.160, 1e-4);
     // Collective shares average 1.
     float s = 0;
     for (int i = 0; i < 4; ++i) s += mx.thrust_coef(i);

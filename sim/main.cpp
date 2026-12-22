@@ -37,7 +37,11 @@ bool set_param(const std::string& kv) {
     const std::string k = kv.substr(0, eq);
     const float v = static_cast<float>(std::atof(kv.c_str() + eq + 1));
     fc::FcConfig& c = g_cfg;
-    if (k == "rate_kp") c.rate_roll.kp = c.rate_pitch.kp = v;
+    auto scale = [v](fc::PidGains& g) { g.kp *= v; g.ki *= v; g.kd *= v; };
+    if (k == "gain_scale") { scale(c.rate_roll); scale(c.rate_pitch); scale(c.rate_yaw); }  // 0.5 = first tether flights
+    else if (k == "roll_scale") scale(c.rate_roll);
+    else if (k == "pitch_scale") scale(c.rate_pitch);
+    else if (k == "rate_kp") c.rate_roll.kp = c.rate_pitch.kp = v;
     else if (k == "rate_ki") c.rate_roll.ki = c.rate_pitch.ki = v;
     else if (k == "rate_kd") c.rate_roll.kd = c.rate_pitch.kd = v;
     else if (k == "rate_kff") c.rate_roll.kff = c.rate_pitch.kff = v;

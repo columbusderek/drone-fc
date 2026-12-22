@@ -13,8 +13,10 @@
 namespace sim {
 
 struct QuadParams {
-    float mass = 1.35f;                       // kg, AUW from the design tab
-    fc::Vec3 inertia{0.013f, 0.012f, 0.023f}; // kg m^2, estimate: 7" deadcat (wide front arms) + vision block
+    // Mass and inertia: summed from the frame model's parts list (2026-12-21), estimates until D6.
+    float mass = 1.74f;                       // kg, all up
+    fc::Vec3 inertia{0.0093f, 0.0192f, 0.0240f};  // kg m^2 about the centre of mass
+    float inertia_xz = 0.0035f;               // kg m^2, tensor element: cameras high in front, battery low behind
     fc::MixerGeometry geom = fc::kDeadcatGeometry;  // motor positions from the centre of mass
     float k_thrust = 4.6e-6f;                 // N / (rad/s)^2  -> 24.5 N (2.5 kg) per motor at w_max
     float k_torque = 0.015f * 4.6e-6f;        // N m / (rad/s)^2 (yaw reaction)
@@ -24,6 +26,7 @@ struct QuadParams {
     float rotor_inertia = 2.5e-5f;            // kg m^2 per rotor (adds yaw torque on spin changes)
     float drag_lin = 0.25f;                   // N per m/s
     float drag_quad = 0.03f;                  // N per (m/s)^2
+    float drag_height = 0.03f;                // m, drag acts this far above the centre of mass (props, cameras)
     float ang_damping = 0.002f;               // N m per rad/s
 
     // IMU (BMI088-like) errors.

@@ -9,3 +9,6 @@ hw/kicad/route/
 
 # loose copies of the files in fab/fc_rev_a_gerbers.zip
 hw/kicad/fab/gerber/
+
+# made by hw/frame/make_frame.py (the flat DXF patterns are kept)
+hw/frame/out/*.stl

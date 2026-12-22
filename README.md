@@ -44,7 +44,7 @@ disarm_path, scheduler, log) and the six simulator scenarios, which assert the D
 
 ```powershell
 .\build\pc\sim\Release\fc_sim.exe all --out build\pc\logs     # all scenarios, logs + summary
-.\build\pc\sim\Release\fc_sim.exe rate_step --set rate_kp=0.2  # one scenario, override a gain
+.\build\pc\sim\Release\fc_sim.exe rate_step --set pitch_scale=0.8  # one scenario, override a gain
 .\build\pc\sim\Release\fc_sim.exe --bench 120                  # CPU time of FlightController::step()
 ```
 

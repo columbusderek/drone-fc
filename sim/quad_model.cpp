@@ -51,9 +51,13 @@ void QuadModel::step(float dt, const float cmd[4]) {
 
     // Rotational dynamics: I w_dot = tau - w x I w - c w.
     const Vec3& I = p_.inertia;
-    const Vec3 Iw{I.x * s_.omega.x, I.y * s_.omega.y, I.z * s_.omega.z};
+    const float Ixz = p_.inertia_xz;
+    const Vec3 Iw{I.x * s_.omega.x + Ixz * s_.omega.z, I.y * s_.omega.y, I.z * s_.omega.z + Ixz * s_.omega.x};
+    torque += Vec3{0.0f, 0.0f, -p_.drag_height}.cross(s_.att.rotate_inv(drag));
     const Vec3 tau_net = torque + disturbance_torque - s_.omega.cross(Iw) - s_.omega * p_.ang_damping;
-    Vec3 omega_dot{tau_net.x / I.x, tau_net.y / I.y, tau_net.z / I.z};
+    const float det = I.x * I.z - Ixz * Ixz;
+    Vec3 omega_dot{(I.z * tau_net.x - Ixz * tau_net.z) / det, tau_net.y / I.y,
+                   (I.x * tau_net.z - Ixz * tau_net.x) / det};
 
     // Ground contact (z = 0 is the ground, NED down positive).
     const bool pressing_down = s_.pos.z >= 0.0f && acc.z >= 0.0f;

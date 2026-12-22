@@ -54,14 +54,15 @@ inline constexpr MixerGeometry kQuadXGeometry{{
     {0.1114f, -0.1114f, -1.0f},
 }};
 
-// Deadcat 7" frame. PROVISIONAL until the frame CAD and weigh-in (D6): replace with the measured
-// motor positions relative to the measured centre of mass. Front props 290 mm apart, rear 200 mm
-// (22 mm between the rear 7" discs), 220 mm front to rear, ~330 mm diagonal.
+// Deadcat 7" frame, motor positions from the frame model (hw/frame/frame.scad, 2026-12-21): front
+// motors 320 mm apart, rear 210 mm, 185 mm front to rear. Assumes the centre of mass midway between
+// the front and rear motors, where the battery is placed to put it (7.5 mm behind the FC's middle).
+// Replace with the measured centre of mass after the weigh-in (D6).
 inline constexpr MixerGeometry kDeadcatGeometry{{
-    {0.100f, 0.145f, 1.0f},
-    {-0.120f, 0.100f, -1.0f},
-    {-0.120f, -0.100f, 1.0f},
-    {0.100f, -0.145f, -1.0f},
+    {0.0925f, 0.160f, 1.0f},
+    {-0.0925f, 0.105f, -1.0f},
+    {-0.0925f, -0.105f, 1.0f},
+    {0.0925f, -0.160f, -1.0f},
 }};
 
 struct MixerInput {

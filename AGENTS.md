@@ -2,7 +2,7 @@
 
 Read this before touching the repo, whichever agent or tool you are.
 
-Our own flight-controller firmware in C++ for the 7" 6S quad (about 1.35 kg AUW).
+Our own flight-controller firmware in C++ for the 7" 6S quad (about 1.74 kg AUW).
 Not Betaflight, PX4 or ArduPilot. Project-wide context: `C:\Projects\parol6\code\parol6-generic\docs\PROJECT_CONTEXT.md`.
 Design: "Drone design" tab of https://claude.ai/artifact/K25BQRCGFXitFj7pCeSkas.
 Architecture, loop rates and the D0–D9 plan: [docs/FC_FIRMWARE.md](docs/FC_FIRMWARE.md).

@@ -36,8 +36,10 @@ struct FcConfig {
 
     // Rate loop (output is a normalised torque demand into the mixer). Tuned in the simulator
     // (docs/FC_FIRMWARE.md, "Tuning"); start the real quad at about half of these on the tether.
-    PidGains rate_roll{0.25f, 0.30f, 0.0045f, 0.0f, 0.15f, 1.0f, 80.0f};
-    PidGains rate_pitch{0.25f, 0.30f, 0.0045f, 0.0f, 0.15f, 1.0f, 80.0f};
+    // Pitch needs more than roll: the battery and the camera section sit far out along x, so the
+    // pitch inertia is about twice the roll inertia, on a shorter lever.
+    PidGains rate_roll{0.16f, 0.20f, 0.0029f, 0.0f, 0.15f, 1.0f, 80.0f};
+    PidGains rate_pitch{0.42f, 0.50f, 0.0076f, 0.0f, 0.15f, 1.0f, 80.0f};
     PidGains rate_yaw{1.3f, 1.0f, 0.0f, 0.0f, 0.20f, 1.0f, 0.0f};  // 1.3: deadcat yaw (see mixer.hpp)
 
     // Stick limits.

@@ -55,9 +55,10 @@ Jetson (50 Hz in, 10–50 Hz out), all as scheduler tasks.
   mass) by inverting the thrust/torque allocation matrix once at start-up, so each axis demand
   makes only that torque. The frame is a deadcat (front arms spread wide to keep the props out of
   the cameras' view); on it the yaw pattern moves the narrow rear pair more than the front pair
-  (front 0.69, rear 1.0), and the collective share follows the centre of mass. Roll and pitch stay
-  ±1 on a left/right-symmetric frame. `kDeadcatGeometry` is **provisional** until the D6 frame CAD
-  and weigh-in; then put in the measured positions. A geometry that cannot control every axis
+  (front 0.66, rear 1.0), and the collective share follows the centre of mass. Roll and pitch stay
+  ±1 on a left/right-symmetric frame. `kDeadcatGeometry` holds the frame model's
+  motor positions (2026-12-21) with the centre of mass midway between the front and rear motors;
+  after the D6 weigh-in, put in the measured centre of mass. A geometry that cannot control every axis
   (motors in a line, wrong spins, centre of mass outside the motors) zeroes the mixer and blocks
   arming. Motors: M0 FR CCW, M1 RR CW, M2 RL CCW, M3 FL CW, top view. Priority: roll/pitch,
   then yaw with what headroom is left, then collective thrust shifted so all motors fit in
@@ -71,12 +72,22 @@ Jetson (50 Hz in, 10–50 Hz out), all as scheduler tasks.
 
 | | kp | ki | kd | D LPF | I limit |
 |---|---|---|---|---|---|
-| Roll/pitch rate | 0.25 | 0.30 | 0.0045 | 80 Hz | 0.15 |
+| Roll rate | 0.16 | 0.20 | 0.0029 | 80 Hz | 0.15 |
+| Pitch rate | 0.42 | 0.50 | 0.0076 | 80 Hz | 0.15 |
 | Yaw rate | 1.3 | 1.0 | 0 | — | 0.20 |
 | Angle | 8 rad/s per rad | | | | |
 
 Units: PID output is a normalised torque demand into the mixer (1.0 = full differential), input
 in rad/s.
+
+Retuned 2026-12-21 for the D6 frame (1.74 kg, pitch inertia about twice the roll inertia; before that
+roll and pitch shared 0.25 / 0.30 / 0.0045, tuned on a 1.35 kg placeholder). In the simulator, 200 dps
+steps: roll rise 38 ms with 5 % overshoot, pitch 41 ms with 4 %, yaw 76 ms with 2 %. All 11 scenarios
+also pass with every rate gain at 0.5× (first tether flights) and 1.5× (`fc_sim --set gain_scale=0.5`).
+The earlier trials also passed with the centre of mass 20 mm off, inertia ±20 %, thrust 30 % lower,
+motors 50 % slower and 12 m/s wind. Not modelled: front prop wash on the rear props, arm flexing.
+Before the first flight, tap-test the front arms: calculated first bending 237 Hz with stiff joints,
+about 170 Hz with joints half as stiff, against a hover prop speed of about 150-180 Hz.
 
 ## Safety logic
 
@@ -134,7 +145,7 @@ estimator and the failsafe checks.
 
 ## Measured so far (PC, 2026-12-06)
 
-- Unit tests: 97 cases in 13 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry); 11 since 2026-12-15 (all failsafes, wind).
+- Before the 2026-12-21 retune (current step figures are under Gains). Unit tests: 97 cases in 13 groups, all pass. Simulator: 6 scenarios, all pass (deadcat geometry); 11 since 2026-12-15 (all failsafes, wind).
 - `FlightController::step()` on the PC: 0.34 µs mean, p99 0.7 µs (`fc_sim --bench 120`). On the
   H7 expect something like 10–40× that; measure with the DWT cycle counter in D0.
 - Cortex-M7 link check: 14.6 kB text, 1.9 kB data, no heap, no exception runtime.
@@ -174,10 +185,11 @@ are also listed in FC_HARDWARE.md section 7.
 | # | Finding | Proposed action | Blocks |
 |---|---|---|---|
 | V1 | **Below `throttle_low` (5 %) the rate PIDs are held at zero, also in the air.** A fast descent or a throttle chop in flight leaves the quad without attitude control and it can tumble. The rule is meant for the ground only. | Hold the PIDs at zero only until the first take-off of the arming (latch "airborne" once throttle has been above a take-off level), or keep control at low throttle ("air mode"). Touches the armed path: its own change, unit tests and sim scenario (throttle chop at height), reviewed on its own. | D7 tether |
-| V2 | **The vision block is on dampers, apart from the stack, so the FC's BMI088 does not move rigidly with the cameras.** Camera + IMU fusion needs an IMU fixed to the camera beam. On EuRoC the IMU cut the error by about 40 % (cuVSLAM: 0.098 m without, 0.056 m with, mean of four flights). | Make the beam IMU a requirement for D9 (it is planned as Wave 2). Consider a BMI088 on the beam rather than the MPU-6050: same part and driver as the FC. | D9 |
+| V2 | **The vision block is on dampers, apart from the stack, so the FC's BMI088 does not move rigidly with the cameras.** Camera + IMU fusion needs an IMU fixed to the camera beam. On EuRoC the IMU cut the error by about 40 % (cuVSLAM: 0.098 m without, 0.056 m with, mean of four flights). | Make the beam IMU a requirement for D9 (it is planned as Wave 2). Consider a BMI088 on the beam rather than the MPU-6050: same part and driver as the FC. **2026-12-20 (Derek): not on the first version; the FC fuses the camera result with its own IMU. Add it if blur or drift proves a problem.** | D9 |
 | V3 | **Where the beam IMU's data goes is still open** (PROJECT_CONTEXT: "IMU sync method"). | Beam IMU and frame edges into the Pico, timestamped there, to the Jetson; not through the FC, so its 921600 link and loop carry no high-rate VO data. The FC keeps its own frame-sync capture (TIM5_CH4) to put the Jetson's results on its clock. J_SYNC's IMU lines stay as the fallback. | D9 |
 | V4 | **Vision can be badly wrong without saying so.** Our VO and cuVSLAM both reported 0 lost frames while metres off (a covered view, and one room where cuVSLAM failed). | The planned position estimator gates each ODOMETRY update against its own prediction (innovation test) instead of trusting the sent quality; compensates the 20-30 ms delay (state buffer, measurement applied at its frame time); handles the reset counter. Add a sim scenario with a vision jump and a slow vision drift. | D9 |
 | V5 | **No action is defined for vision that runs but is wrong** (heartbeat loss is covered: drop vision, never disarm). | Decide the action when V4 rejects vision for longer than a set time: GPS position hold or pilot outdoors; land or hand back to the pilot without GPS. Row added to the failsafe table above. | D9 |
+| V6 | **The cameras tilt (down, forward, up) and their angle is not known well while they move.** | **Rule (Derek, 2026-12-20): the FC does not use camera input while the cameras are moving.** The Pico sends "moving" (proposed: on a J_SYNC GPIO) and the angle (through the Jetson). A downward flow + laser sensor (MicoAir MTF-01P, 5 V, 115200, proposed on the J_SYNC USART3) has a place under the nose, 117 mm ahead of the FC: its driver must remove the speed the drone's own turning adds there. Still to design: hold position on the other sensors for the 2-3 s, no travel meanwhile; accept vision again only after the tube has stopped and VO has re-anchored (ODOMETRY reset counter); a time limit if the tilt jams, then the V5 action. | D9 |
 
 Smaller: the link budget is fine (ODOMETRY at 50 Hz and OBSTACLE_DISTANCE at 10 Hz use under a fifth of 921600 baud);
 the deadcat frame and the stack mounting suit the cameras.

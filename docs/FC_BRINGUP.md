@@ -42,9 +42,12 @@ into the socket.
 
 ## Stage 0: while the boards are being made
 
-- [ ] **JLCPCB's placement drawing** arrives: give it to Claude before approving it. Check the connectors
+- [x] **JLCPCB's placement drawing** arrives: give it to Claude before approving it. Check the connectors
   (J2, J4–J11), eFuse (U2), IMU (U6), USB protection parts (U3, U8–U11), MCU (U1), LEDs (D1, D2) and
   diodes (D3–D7), and have JLCPCB confirm the barometer (U7) pin 1.
+  *Checked 2026-12-21, all correct.* JLCPCB confirmed in chat (order SMT026121863787): U7 pin 1 is at the
+  upper right with SYNC/JETSON at the top, no rotation needed. Chat and placement pictures:
+  `hw/kicad/fab/jlcpcb_confirmation/`.
 - [ ] **Tools on hand:** multimeter with fine probes, USB-C data cable, USB power meter (strongly
   recommended: it shows the current at first power), magnifier or phone camera, soldering iron, 22 AWG wire.
 - [ ] **A way to load firmware.** Two routes:
@@ -72,7 +75,7 @@ into the socket.
 | 1.2 | Edge strips removed, no cracked edge or lifted part | yes | | |
 | 1.3 | MCU pins: no solder bridges, all four sides | none | | |
 | 1.4 | USB-C and the small connectors: no bridges, straight, shells soldered | none | | |
-| 1.5 | Pin 1 of U1, U2, U6, U7 and direction of D1, D2, D4, D5 against the assembly drawing | match | | |
+| 1.5 | Pin 1 of U1, U2, U6, U7 and direction of D1, D2, D4, D5 against the assembly drawing | match; U7: black dot upper right, two tiny holes lower right, with SYNC/JETSON at the top | | |
 | 1.6 | Not fitted, as intended: J3 (9 holes), J1 (SWD pads), R15, R17 | empty | | |
 | 1.7 | microSD card slides in, clicks and comes out again (then leave it out) | yes | | |
 
