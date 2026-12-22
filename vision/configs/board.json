@@ -1,0 +1,10 @@
+{
+  "squares_x": 15,
+  "squares_y": 11,
+  "square_m": 0.015,
+  "marker_m": 0.011,
+  "dictionary": "DICT_4X4_250",
+  "legacy_pattern": false,
+  "name": "AndyMark ChArUco board, label '15 x 11 | Checker Size: 15mm | Marker Size: 11mm | ArUco DICT_4X4_250'. Pattern measured 225 x 165 mm (user, 2026-12-05) = 15.000 mm squares.",
+  "verified": true
+}
