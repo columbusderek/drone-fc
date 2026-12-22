@@ -29,7 +29,9 @@ def texture(seed=0, n=2048):
 
 def draw(walls, tex, noise=2.0, seed=0, ss=2):
     """Both eyes' pictures of textured planes [(normal, offset) in the left camera frame, or with a size limit
-    (normal, offset, half_size, centre)]; nearest wall wins.  Texture size follows the distance."""
+    (normal, offset, half_size, centre)]; nearest wall wins.  Texture size follows the distance.  Each plane gets its
+    own part of the texture: with the same part, two parallel planes look identical from the left eye, and where the
+    right eye sees the far one the near one can truly be matched as the far one (found 2026-12-22)."""
     out, rng = [], np.random.default_rng(seed)
     for cam, T in zip(CAMS, (np.eye(4), T_RL)):
         rays = cam.rays(ss)
@@ -38,7 +40,8 @@ def draw(walls, tex, noise=2.0, seed=0, ss=2):
         d = d @ T[:3, :3]
         best = np.full(d.shape[:2], np.inf)
         img = np.full(d.shape[:2], 90, np.float32)
-        for wall in walls:
+        for k, wall in enumerate(walls):
+            own = np.roll(tex, (977 * k, 1409 * k), (0, 1))
             n, c = np.array(wall[0], float), wall[1]
             s = (c - n @ o) / (d @ n)
             X = o + s[..., None] * d
@@ -51,7 +54,7 @@ def draw(walls, tex, noise=2.0, seed=0, ss=2):
                 hit &= (np.abs(q @ a) < wall[2]) & (np.abs(q @ b) < wall[2])
             ppm = 900 / abs(c)                                  # about one texture cell per picture pixel
             uv = [np.mod((X @ v) * ppm, tex.shape[0] - 1).astype(np.float32) for v in (a, b)]
-            val = cv2.remap(tex, uv[0], uv[1], cv2.INTER_LINEAR)
+            val = cv2.remap(own, uv[0], uv[1], cv2.INTER_LINEAR)
             img[hit], best[hit] = val[hit], s[hit]
         w, h = cam.size
         img = cv2.resize(cv2.GaussianBlur(img, (0, 0), 1.2), (w, h), interpolation=cv2.INTER_AREA)
@@ -87,15 +90,19 @@ class Depth(unittest.TestCase):
                     self.assertLess(abs(np.median(err)), .06)
                     # Steep and close, the shift changes by a pixel every few pixels: matched less well (0.32).
                     self.assertLess(np.sqrt(np.mean(np.clip(err, -2, 2) ** 2)), .36 if (z, tilt) == (.3, 30) else depth.MATCH_PX)
-                    self.assertLess(np.mean(np.abs(err) > 2), .01)
+                    # 0.2-1.1 % there over 5 textures and 2 calibrations; other walls under 1 %.
+                    self.assertLess(np.mean(np.abs(err) > 2), .02 if (z, tilt) == (.3, 30) else .01)
 
     def test_box_in_front_of_a_wall(self):
-        box, wall = ([0, 0, 1.], .6, .08, [.05, 0, .6]), ([0, 0, 1.], 1.5)
-        Z, _ = self.sd.run(*draw([wall, box], self.tex))
-        c = self.sd.K @ (self.sd.T_rect_left[:3, :3] @ [.05, 0, .6])
-        u, v = (c[:2] / c[2]).astype(int)
-        self.assertAlmostEqual(float(np.median(Z[v - 20:v + 20, u - 20:u + 20])), .6, delta=.004)
-        self.assertAlmostEqual(float(np.median(Z[20:60, 400:600])), 1.5, delta=.02)
+        for x, z, half in ((.05, .6, .08), (-.05, .6, .08), (.05, .6, .03), (0, .4, .05), (.2, 1., .05)):
+            Z, _ = self.sd.run(*draw([([0, 0, 1.], 1.5), ([0, 0, 1.], z, half, [x, 0, z])], self.tex))
+            c = np.array([[x - half, -half, z], [x + half, half, z]]) @ self.sd.T_rect_left[:3, :3].T @ self.sd.K.T
+            (u0, v0), (u1, v1) = np.round(c[:, :2] / c[:, 2:]).astype(int) + [[6], [-6]]     # the whole face, off its edge
+            face = Z[v0:v1, u0:u1]
+            with self.subTest(x=x, z=z, half=half):
+                self.assertAlmostEqual(float(np.median(face)), z, delta=.004 * (z / .6) ** 2)
+                self.assertGreater(np.mean(np.abs(face - z) < .03 * z), .98)
+                self.assertAlmostEqual(float(np.median(Z[20:60, 400:600])), 1.5, delta=.02)
 
     def test_board_check_finds_the_truth_and_a_wrong_depth(self):
         for name, z in (('board', .5), ('depth_target_letter', 1.), ('depth_target_letter', 2.)):
@@ -109,7 +116,8 @@ class Depth(unittest.TestCase):
             with self.subTest(board=name, z=z):
                 self.assertIsNotNone(got)
                 mid = [w / 2, h / 2, 0, 1]                      # only the distance along the normal enters the check
-                self.assertLess(abs(R[:, 2] @ (got[0] @ mid - T @ mid)[:3]), .2 * self.sd.predicted_error(z))
+                # At 2 m the printed corners place the board to 3 mm rms, mean 0 (12 places, 2 calibrations): 3 sigma.
+                self.assertLess(abs(R[:, 2] @ (got[0] @ mid - T @ mid)[:3]), (.6 if z == 2 else .2) * self.sd.predicted_error(z))
                 Z, _ = self.sd.run(L, Ri)
                 r = depth.board_check(self.sd, spec, got[0], Z)
                 print(name, z, {k: round(v, 5) for k, v in r.items() if k != 'outline'})
