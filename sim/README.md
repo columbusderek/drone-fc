@@ -50,3 +50,8 @@ Fault injection and environment: `SitlBoard::imu_frozen / gyro_saturated / overr
 `<out>/<scenario>.bin` in the format of `core/include/fc/log_record.hpp`. In simulator logs
 `debug[0..7]` hold truth: roll, pitch, yaw (rad), altitude (m, up), vel_down (m/s), body rates
 p, q, r (rad/s). Plot with `tools/plot_log.py`.
+
+## nav_sim
+
+`nav_sim [flight|all] [--runs N] [--csv FILE]` flies past simulated sensors and checks the position filter's claimed uncertainty
+against the real error, 30 runs per flight with fresh sensor errors. The filter only watches. See [docs/NAV_FILTER.md](../docs/NAV_FILTER.md).

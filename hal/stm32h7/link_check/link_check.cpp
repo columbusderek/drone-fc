@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "fc/flight_controller.hpp"
+#include "fc/nav_filter.hpp"
 
 extern "C" {
 extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss, _estack;
@@ -45,6 +46,8 @@ void _fini() {}
 
 namespace {
 fc::FlightController g_fc;
+fc::NavFilter g_nav;
+volatile float g_nav_sink;
 volatile float g_motor_sink[4];
 volatile uint32_t g_fake_time_us = 0;
 volatile float g_fake_gyro = 0.0f;
@@ -54,6 +57,8 @@ uint32_t clock_us() { return g_fake_time_us; }
 int main() {
     fc::FcConfig cfg;
     g_fc.init(cfg, &clock_us);
+    const fc::Vec3 rest{0.0f, 0.0f, -fc::kGravity}, mag{0.2f, 0.0f, 0.4f}, none;
+    g_nav.start(fc::NavConfig{}, 0, rest, mag, 0.0f, none, 1.0f);
     fc::FcInputs in;
     fc::FcOutputs out;
     for (uint32_t i = 0;; ++i) {
@@ -63,6 +68,17 @@ int main() {
         in.gyro = fc::Vec3{g_fake_gyro, 0.0f, 0.0f};
         in.accel = fc::Vec3{0.0f, 0.0f, -fc::kGravity};
         g_fc.step(in, out);
+        if (g_nav.imu(in.t_us, in.gyro, in.accel, 0.0005f)) {
+            g_nav.gps(in.t_us, none, none, 1.0f, 1.0f, 0.2f);
+            g_nav.baro(in.t_us, 0.0f);
+            g_nav.compass(in.t_us, mag);
+            g_nav.range(in.t_us, 1.0f, 0.1f);
+            g_nav.flow(in.t_us, 0.0f, 0.0f, 0.1f);
+            g_nav.camera_flow(in.t_us, none, rest);
+            g_nav.place_new(in.t_us, 1, mag, 0.01f);
+            g_nav.place_seen(in.t_us, 1, none, fc::Quat{}, mag, 0.01f);
+            g_nav_sink = g_nav.position_sigma().x;
+        }
         for (int m = 0; m < 4; ++m) g_motor_sink[m] = out.motor[m];
     }
 }

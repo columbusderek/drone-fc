@@ -173,7 +173,7 @@ hover-and-gentle flying.
 | D6 Frame | CAD, carbon, build, weigh | CoM within 10 mm, props out of camera view | Not started |
 | D7 Tethered | stand/tether, rate then angle | 60 s stable tethered hover, no saturation/vibration issue | Not started. Props on only with Derek present |
 | D8 First free flight | angle mode, open field, registered, Remote ID | three clean flights | Not started |
-| D9 Autonomy | altitude hold, GPS position hold, Jetson VIO, obstacle stop | — | Not started |
+| D9 Autonomy | altitude hold, GPS position hold, Jetson VIO, obstacle stop | — | Position filter built and checked in the simulator 2026-12-22, not connected to anything yet ([NAV_FILTER.md](NAV_FILTER.md)) |
 
 ## Review from the vision side (2026-12-20)
 

@@ -5,6 +5,7 @@ add_library(fc_core STATIC
   src/filters.cpp
   src/flight_controller.cpp
   src/mixer.cpp
+  src/nav_filter.cpp
   src/pid.cpp
   src/rc.cpp
   src/scheduler.cpp

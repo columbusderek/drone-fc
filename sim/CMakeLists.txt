@@ -7,3 +7,10 @@ foreach(sc hover rate_step angle_step rc_loss motor_failure disarm_switch low_ba
            gyro_saturation loop_overrun wind)
   add_test(NAME sim_${sc} COMMAND fc_sim ${sc} --out ${CMAKE_BINARY_DIR}/logs)
 endforeach()
+
+# Position filter against the truth, 30 runs each with fresh sensor errors.
+add_executable(nav_sim nav_main.cpp quad_model.cpp)
+target_link_libraries(nav_sim PRIVATE fc_core fc_hal fc_warnings)
+foreach(fl rich grass grass_gps_lost grass_no_gps grass_flow_fails straight_no_gps straight_gps_lost rich_no_gps vision_wrong)
+  add_test(NAME nav_${fl} COMMAND nav_sim ${fl})
+endforeach()

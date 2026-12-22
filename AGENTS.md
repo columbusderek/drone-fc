@@ -8,6 +8,7 @@ The stereo vision that runs on the Jetson is in `vision/` (since 2026-12-22). Th
 `../parol6-generic`; it reads `vision/configs/`, so run its host tests after changing those files.
 Design: "Drone design" tab of https://claude.ai/artifact/K25BQRCGFXitFj7pCeSkas.
 Architecture, loop rates and the D0–D9 plan: [docs/FC_FIRMWARE.md](docs/FC_FIRMWARE.md).
+Position filter (all sensors): [docs/NAV_FILTER.md](docs/NAV_FILTER.md).
 
 ## Safety rules (hard rules, no exceptions)
 
