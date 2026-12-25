@@ -2,7 +2,7 @@
 //
 //   fc_sim [scenario|all] [--out DIR]     scenarios: hover rate_step angle_step rc_loss
 //                                         motor_failure disarm_switch low_battery gyro_stale
-//                                         gyro_saturation loop_overrun wind
+//                                         gyro_saturation loop_overrun wind throttle_chop
 //   fc_sim --bench [seconds]              CPU time of FlightController::step() on this PC
 //   --set name=value (repeatable)         override a gain, e.g. --set rate_kp=0.07 (see set_param)
 //
@@ -69,6 +69,7 @@ struct Command {
     bool pilot_level = true;    // rate mode: pilot keeps it level on the sticks
     float alt_sp = 0.0f;        // pilot's altitude target, m
     float roll = 0, pitch = 0, yaw = 0;  // extra stick input on top of the pilot
+    bool throttle_cut = false;  // throttle stick all the way down, whatever the altitude target
     bool rc_link_up = true;
     int fail_motor = -1;
     // Faults and environment.
@@ -166,6 +167,16 @@ void s_wind(float t, Command& c) {
     c.turbulence = 0.006f * c.wind.norm();
 }
 
+// Up at 12 m, starting to roll 20 deg right, the pilot chops the throttle to zero for 1 s and wants it level.
+// The FC must stop the roll and stay level while it falls (finding V1: it used to give up attitude control).
+void s_throttle_chop(float t, Command& c) {
+    base(t, c);
+    if (t >= 2.0f) c.alt_sp = std::min(12.0f, (t - 2.0f) * 2.0f);
+    if (t >= 11.9f && t < 12.0f) c.roll = 20.0f / 35.0f;
+    c.throttle_cut = t >= 12.0f && t < 13.0f;
+    c.turbulence = t >= 11.0f ? 0.03f : 0.0f;
+}
+
 const Scenario kScenarios[] = {
     {"hover", "angle mode, climb to 2 m and hold", 20.0f, s_hover},
     {"rate_step", "rate mode: +/-200 dps roll and pitch doublets, 180 dps yaw step", 15.0f, s_rate_step},
@@ -178,6 +189,7 @@ const Scenario kScenarios[] = {
     {"gyro_saturation", "hovering at 2 m, gyro x stuck at full scale from 8 s", 11.0f, s_gyro_saturation},
     {"loop_overrun", "hovering at 2 m, every loop tick overruns from 8 s", 11.0f, s_loop_overrun},
     {"wind", "holding position at 2 m: 6 m/s wind, two 5 m/s gusts, turbulence", 20.0f, s_wind},
+    {"throttle_chop", "at 12 m, throttle to zero for 1 s while rolling", 18.0f, s_throttle_chop},
 };
 
 // ------------------------------------------------------------------ pilot (human stand-in)
@@ -201,7 +213,7 @@ public:
         } else {
             i_ = 0.0f;
         }
-        st.throttle = thr;
+        st.throttle = c.throttle_cut ? 0.0f : thr;
         st.roll = c.roll;
         st.pitch = c.pitch;
         st.yaw = c.yaw;
@@ -394,6 +406,21 @@ void analyse(const Scenario& sc, const std::vector<Sample>& v, Result& r) {
         expect(r, est_max < 3.0, "estimator error < 3 deg in wind and gusts");
         expect(r, std::sqrt(track2 / k) * kRadToDeg < 2.0, "angle tracking RMS < 2 deg");
         expect(r, sat < k / 100, "motors at full < 1 % of the time");
+    } else if (n == "throttle_chop") {
+        double roll_rate = 0, max_t = 0, late_t = 0, min_alt = 99;
+        window(11.98f, 12.0f, [&](const Sample& s) { roll_rate = std::max<double>(roll_rate, std::fabs(s.p)); });
+        window(12.0f, sc.duration, [&](const Sample& s) {
+            max_t = std::max(max_t, tilt_deg(s));
+            min_alt = std::min<double>(min_alt, s.alt);
+        });
+        window(12.5f, 13.0f, [&](const Sample& s) { late_t = std::max(late_t, tilt_deg(s)); });
+        add(r, "rolling at %.0f dps when the throttle goes to zero; tilt max %.1f deg", roll_rate * kRadToDeg, max_t);
+        add(r, "tilt max %.1f deg in the second half of the fall; lowest height %.1f m", late_t, min_alt);
+        expect(r, roll_rate * kRadToDeg > 50.0, "really rolling at the chop");
+        expect(r, max_t < 30.0, "tilt stays < 30 deg");
+        expect(r, late_t < 5.0, "level again (< 5 deg) within 0.5 s, at zero throttle");
+        expect(r, min_alt > 1.0, "recovers above 1 m");
+        expect(r, v.back().armed, "still armed at the end");
     } else if (n == "gyro_stale" || n == "gyro_saturation" || n == "loop_overrun") {
         const Sample* d = first_where(v, 8.0f, [](const Sample& s) { return !s.armed; });
         expect(r, d != nullptr, "disarmed");

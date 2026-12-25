@@ -17,7 +17,7 @@ void Pid::reset() {
     d_filter_.reset();
 }
 
-float Pid::update(float setpoint, float measurement, Saturation sat) {
+float Pid::update(float setpoint, float measurement, Saturation sat, bool hold_i) {
     const float err = setpoint - measurement;
     p_ = g_.kp * err;
 
@@ -31,7 +31,7 @@ float Pid::update(float setpoint, float measurement, Saturation sat) {
     // Conditional integration: block growth that would push further into saturation.
     const float di = g_.ki * err * dt_;
     const bool blocked = (sat == Saturation::High && di > 0.0f) || (sat == Saturation::Low && di < 0.0f);
-    if (!blocked) i_ = clampf(i_ + di, -g_.i_limit, g_.i_limit);
+    if (!blocked && !hold_i) i_ = clampf(i_ + di, -g_.i_limit, g_.i_limit);
 
     const float out = p_ + i_ + d_ + g_.kff * setpoint;
     return clampf(out, -g_.out_limit, g_.out_limit);

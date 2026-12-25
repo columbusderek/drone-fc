@@ -63,7 +63,8 @@ Jetson (50 Hz in, 10–50 Hz out), all as scheduler tasks.
   arming. Motors: M0 FR CCW, M1 RR CW, M2 RL CCW, M3 FL CW, top view. Priority: roll/pitch,
   then yaw with what headroom is left, then collective thrust shifted so all motors fit in
   [0, 1]. Armed idle 5 %. Per-axis saturation goes back to the PIDs.
-- **Estimator**: Mahony complementary filter. Disarmed: kp 2, ki 0.3 (fast, learns gyro bias).
+- **Estimator**: Mahony complementary filter. Disarmed: kp 2, ki 0 (fast; the gyro bias comes from the at-rest
+  calibration instead).
   Armed: kp 0.08, ki 0: in flight the accelerometer mostly measures thrust, not gravity, so its
   pull is kept weak. Accelerometer correction fades out beyond ±15–30 % of 1 g. Yaw is
   gyro-only until the compass is fused.
@@ -94,6 +95,14 @@ about 170 Hz with joints half as stiff, against a hover prop speed of about 150-
 - **Arming** (`arming.*`): only on an off→on edge of the arm switch, with throttle ≤ 5 %, RC valid,
   sensors healthy, IMU calibrated, no disarming failsafe. A refused attempt consumes the edge (no
   surprise arming when the throttle comes down later). A switch already on at boot never arms.
+- **Take-off latch** (2026-12-25): after arming, the rate PIDs stay at zero (all motors at idle, whatever the
+  sticks say) until the throttle has once been above 15 % (`airborne_throttle`; hover is about 39 %). From then
+  until disarm they stay on, also at zero throttle, so a throttle chop in the air keeps attitude control. Below 5 %
+  the integrators hold, so nothing winds up after landing. **After landing, at zero throttle, the motors still
+  react to tilt: disarm before touching the drone.** Tests: `armed_path`; sim: `throttle_chop`.
+- **Broken readings** (2026-12-25): a gyro or accelerometer sample that is not a number or is impossible never
+  reaches the filters; the last good one is used and it counts as a missing sample (4 in a row disarm). If a motor
+  command is ever not a number, the motors stop and a new calibration is needed before arming.
 - **"Off" must be seen** (2026-12-13): the edge only counts if the switch was read at 1300 or below in
   a good, fresh frame. Anything else that is not "on" (the signal-loss value, a bad frame, no receiver
   yet, a dead link) disarms but does not prepare the next arming, so a link that comes back with the
@@ -111,6 +120,9 @@ about 170 Hz with joints half as stiff, against a hover prop speed of about 150-
 | Low battery | filtered pack < 3.5 V/cell warn, < 3.3 V/cell critical | warn (land mode later) |
 | Jetson heartbeat loss | (not yet) | drop vision from the estimator; never disarm |
 | Vision running but wrong | (not yet, finding V5 below) | to be decided: GPS hold or pilot outdoors, land or pilot without GPS |
+
+Gyro faults and loop overruns are counted every 2 kHz step and remembered until the 100 Hz failsafe check, so one
+that is over before the check still disarms (2026-12-25).
 
 After any failsafe disarm the arm switch must be cycled.
 
@@ -184,7 +196,7 @@ are also listed in FC_HARDWARE.md section 7.
 
 | # | Finding | Proposed action | Blocks |
 |---|---|---|---|
-| V1 | **Below `throttle_low` (5 %) the rate PIDs are held at zero, also in the air.** A fast descent or a throttle chop in flight leaves the quad without attitude control and it can tumble. The rule is meant for the ground only. | Hold the PIDs at zero only until the first take-off of the arming (latch "airborne" once throttle has been above a take-off level), or keep control at low throttle ("air mode"). Touches the armed path: its own change, unit tests and sim scenario (throttle chop at height), reviewed on its own. | D7 tether |
+| V1 | **Done 2026-12-25 (take-off latch, see Arming).** **Below `throttle_low` (5 %) the rate PIDs are held at zero, also in the air.** A fast descent or a throttle chop in flight leaves the quad without attitude control and it can tumble. The rule is meant for the ground only. | Hold the PIDs at zero only until the first take-off of the arming (latch "airborne" once throttle has been above a take-off level), or keep control at low throttle ("air mode"). Touches the armed path: its own change, unit tests and sim scenario (throttle chop at height), reviewed on its own. | D7 tether |
 | V2 | **The vision block is on dampers, apart from the stack, so the FC's BMI088 does not move rigidly with the cameras.** Camera + IMU fusion needs an IMU fixed to the camera beam. On EuRoC the IMU cut the error by about 40 % (cuVSLAM: 0.098 m without, 0.056 m with, mean of four flights). | Make the beam IMU a requirement for D9 (it is planned as Wave 2). Consider a BMI088 on the beam rather than the MPU-6050: same part and driver as the FC. **2026-12-20 (Derek): not on the first version; the FC fuses the camera result with its own IMU. Add it if blur or drift proves a problem.** | D9 |
 | V3 | **Where the beam IMU's data goes is still open** (PROJECT_CONTEXT: "IMU sync method"). | Beam IMU and frame edges into the Pico, timestamped there, to the Jetson; not through the FC, so its 921600 link and loop carry no high-rate VO data. The FC keeps its own frame-sync capture (TIM5_CH4) to put the Jetson's results on its clock. J_SYNC's IMU lines stay as the fallback. | D9 |
 | V4 | **Vision can be badly wrong without saying so.** Our VO and cuVSLAM both reported 0 lost frames while metres off (a covered view, and one room where cuVSLAM failed). | The planned position estimator gates each ODOMETRY update against its own prediction (innovation test) instead of trusting the sent quality; compensates the 20-30 ms delay (state buffer, measurement applied at its frame time); handles the reset counter. Add a sim scenario with a vision jump and a slow vision drift. | D9 |

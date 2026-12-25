@@ -25,7 +25,8 @@ class Pid {
 public:
     void configure(const PidGains& g, float sample_hz);
     // Returns the controller output. `sat` is the saturation state from the previous mixer run.
-    float update(float setpoint, float measurement, Saturation sat = Saturation::None);
+    // hold_i: keep the integrator where it is (P and D go on working).
+    float update(float setpoint, float measurement, Saturation sat = Saturation::None, bool hold_i = false);
     void reset();
 
     float p_term() const { return p_; }

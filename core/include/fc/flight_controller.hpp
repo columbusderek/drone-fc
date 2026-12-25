@@ -52,7 +52,10 @@ struct FcConfig {
     // Motors. Geometry: measured motor positions from the centre of mass (see mixer.hpp).
     MixerGeometry geometry = kDeadcatGeometry;
     float motor_idle = 0.05f;                 // armed idle (0..1)
-    float throttle_low = 0.05f;               // below this: on ground, PIDs held at zero
+    // After arming the PIDs stay at zero until the throttle has once been above take-off level (far
+    // below hover, about 0.39). From then until disarm they stay on, also at zero throttle.
+    float airborne_throttle = 0.15f;
+    float throttle_low = 0.05f;               // in the air below this: integrators hold (no wind-up after landing)
 
     // Estimator. On the ground (disarmed) the accelerometer is trusted strongly; in flight it
     // mostly measures thrust, not gravity, so its pull is weak. Bias learning (ki) is off in both:
@@ -124,6 +127,7 @@ private:
     static void task_battery(void* self);
     void attitude_update();
     void rc_update();
+    uint16_t consecutive_overruns() const;
     void update_gyro_calibration(const Vec3& gyro, const Vec3& accel);
     void restart_gyro_calibration();
     void zero_motors(FcOutputs& out);
@@ -155,6 +159,7 @@ private:
     Vec3 rate_sp_;
     Vec3 pid_out_;
     float throttle_ = 0.0f;
+    bool airborne_ = false;   // throttle has been above take-off level since arming
     MixerOutput last_mix_;
     float battery_v_ = 0.0f;
 
@@ -162,7 +167,10 @@ private:
     uint32_t last_imu_seq_ = 0;
     uint16_t imu_stale_ = 0;
     uint16_t gyro_clip_count_ = 0;
-    bool gyro_ok_ = true;
+    Vec3 last_gyro_, last_accel_;     // last usable sample, stands in for an unusable one
+    // Faults are counted every step but acted on at 100 Hz: remembered here until then, so a short one counts too.
+    bool gyro_fault_seen_ = false;
+    uint16_t overrun_peak_ = 0;
     bool gyro_cal_done_ = false;
     static constexpr uint16_t kGyroCalBlocks = 8;
     uint16_t gyro_cal_n_ = 0, gyro_cal_blocks_ = 0;  // samples in this block, blocks in this window

@@ -1,8 +1,21 @@
 #include "fc/flight_controller.hpp"
 
+#include <cmath>
 #include <cstring>
 
 namespace fc {
+
+namespace {
+bool within(const Vec3& v, float limit) {  // false for NaN
+    return std::fabs(v.x) <= limit && std::fabs(v.y) <= limit && std::fabs(v.z) <= limit;
+}
+bool all_finite(const float v[4]) {
+    return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]) && std::isfinite(v[3]);
+}
+// Far outside what any IMU can read: such a sample is broken, not a fast movement.
+constexpr float kGyroPossible = 1000.0f;    // rad/s
+constexpr float kAccelPossible = 10000.0f;  // m/s^2
+}  // namespace
 
 void FlightController::init(const FcConfig& cfg, uint32_t (*clock_us)()) {
     cfg_ = cfg;
@@ -53,27 +66,35 @@ void FlightController::step(const FcInputs& in, FcOutputs& out) {
     in_ = &in;
 
     // ---- 2. Gyro health, calibration, filtering ----
-    if (in.imu_seq == last_imu_seq_) {
+    // An impossible sample (NaN, infinite) must not reach the filters, which would never recover: the last
+    // good one is used instead, and it counts as a missing sample.
+    const bool sample_ok = within(in.gyro, kGyroPossible) && within(in.accel, kAccelPossible);
+    if (sample_ok) {
+        last_gyro_ = in.gyro;
+        last_accel_ = in.accel;
+    }
+    const Vec3 gyro = last_gyro_, accel = last_accel_;
+    if (in.imu_seq == last_imu_seq_ || !sample_ok) {
         if (imu_stale_ < 0xFFFF) ++imu_stale_;
     } else {
         imu_stale_ = 0;
     }
     last_imu_seq_ = in.imu_seq;
-    const bool clipping = std::fabs(in.gyro.x) > cfg_.gyro_clip || std::fabs(in.gyro.y) > cfg_.gyro_clip ||
-                          std::fabs(in.gyro.z) > cfg_.gyro_clip;
+    const bool clipping = !within(gyro, cfg_.gyro_clip);
     gyro_clip_count_ = clipping ? static_cast<uint16_t>(gyro_clip_count_ + (gyro_clip_count_ < 0xFFFF)) : 0;
-    gyro_ok_ = imu_stale_ < cfg_.gyro_stale_samples && gyro_clip_count_ < cfg_.gyro_clip_samples;
+    if (imu_stale_ >= cfg_.gyro_stale_samples || gyro_clip_count_ >= cfg_.gyro_clip_samples) gyro_fault_seen_ = true;
 
-    if (arming_.armed()) restart_gyro_calibration();
-    else update_gyro_calibration(in.gyro, in.accel);
+    if (arming_.armed() || !sample_ok) restart_gyro_calibration();
+    else update_gyro_calibration(gyro, accel);
 
-    Vec3 g = in.gyro - gyro_bias_;
-    if (cfg_.rpm_filter && in.rpm_valid) {
+    const bool rpm_ok = in.rpm_valid && all_finite(in.motor_hz);
+    Vec3 g = gyro - gyro_bias_;
+    if (cfg_.rpm_filter && rpm_ok) {
         rpm_notch_.update(in.motor_hz);
         g = rpm_notch_.apply(g);
     }
     gyro_filt_ = gyro_lpf_.apply(g);
-    accel_sum_ += accel_lpf_.apply(in.accel);
+    accel_sum_ += accel_lpf_.apply(accel);
     ++accel_n_;
 
     // New RC frame: decode it now so the sticks are fresh for the attitude loop.
@@ -89,9 +110,11 @@ void FlightController::step(const FcInputs& in, FcOutputs& out) {
 
     // ---- 3. Slower tasks ----
     sched_.tick(in.t_us);
+    const uint16_t overruns = consecutive_overruns();
+    if (overruns > overrun_peak_) overrun_peak_ = overruns;
 
     // ---- 4. Rate loop and mixer (armed only) ----
-    const bool armed = arming_.armed();
+    bool armed = arming_.armed();
     if (armed != was_armed_) {
         if (armed) estimator_.set_gains(cfg_.mahony_kp_armed, cfg_.mahony_ki_armed);
         else estimator_.set_gains(cfg_.mahony.kp, cfg_.mahony.ki);
@@ -100,26 +123,44 @@ void FlightController::step(const FcInputs& in, FcOutputs& out) {
         for (auto& p : pid_) p.reset();
         motor_health_.reset();
         last_mix_ = MixerOutput{};
+        airborne_ = false;
     }
     was_armed_ = armed;
 
     if (armed) {
         throttle_ = rc_.throttle;
-        if (throttle_ < cfg_.throttle_low) {
-            // On the ground: hold the PIDs at zero so the quad cannot wind up and flip.
+        if (throttle_ > cfg_.airborne_throttle) airborne_ = true;
+        if (!airborne_) {
+            // Not taken off yet: hold the PIDs at zero so the quad cannot wind up and flip.
             for (auto& p : pid_) p.reset();
             pid_out_ = Vec3{};
         } else {
-            pid_out_.x = pid_[0].update(rate_sp_.x, gyro_filt_.x, last_mix_.sat_roll);
-            pid_out_.y = pid_[1].update(rate_sp_.y, gyro_filt_.y, last_mix_.sat_pitch);
-            pid_out_.z = pid_[2].update(rate_sp_.z, gyro_filt_.z, last_mix_.sat_yaw);
+            // Stays on at zero throttle too, or a throttle chop in the air would leave no attitude control.
+            const bool hold_i = throttle_ < cfg_.throttle_low;
+            pid_out_.x = pid_[0].update(rate_sp_.x, gyro_filt_.x, last_mix_.sat_roll, hold_i);
+            pid_out_.y = pid_[1].update(rate_sp_.y, gyro_filt_.y, last_mix_.sat_pitch, hold_i);
+            pid_out_.z = pid_[2].update(rate_sp_.z, gyro_filt_.z, last_mix_.sat_yaw, hold_i);
         }
         last_mix_ = mixer_.mix(MixerInput{throttle_, pid_out_.x, pid_out_.y, pid_out_.z});
         const float idle = cfg_.motor_idle;
         for (int i = 0; i < 4; ++i) out.motor[i] = idle + (1.0f - idle) * last_mix_.motor[i];
         out.armed = true;
-        motor_health_.update(in.t_us, out.motor, in.motor_hz, in.rpm_valid);
-    } else {
+        if (all_finite(out.motor)) {
+            motor_health_.update(in.t_us, out.motor, in.motor_hz, rpm_ok);
+        } else {
+            // Must not happen (inputs are checked above). Stop, and start over with clean filters and a new
+            // calibration before the next arming.
+            arming_.disarm(DisarmReason::Failsafe);
+            armed = false;
+            gyro_lpf_.reset();
+            accel_lpf_.reset();
+            rpm_notch_.reset();
+            accel_sum_ = Vec3{};
+            accel_n_ = 0;
+            gyro_cal_done_ = false;
+        }
+    }
+    if (!armed) {
         // Disarmed (possibly by a failsafe in this very step): outputs to zero now.
         zero_motors(out);
         throttle_ = 0.0f;
@@ -167,9 +208,6 @@ void widen(Vec3& lo, Vec3& hi, const Vec3& v, bool first) {
     lo = Vec3{std::fmin(lo.x, v.x), std::fmin(lo.y, v.y), std::fmin(lo.z, v.z)};
     hi = Vec3{std::fmax(hi.x, v.x), std::fmax(hi.y, v.y), std::fmax(hi.z, v.z)};
 }
-bool within(const Vec3& v, float limit) {  // false for NaN
-    return std::fabs(v.x) <= limit && std::fabs(v.y) <= limit && std::fabs(v.z) <= limit;
-}
 }  // namespace
 
 // Called every step while disarmed.
@@ -208,7 +246,7 @@ void FlightController::task_rc(void* self) { static_cast<FlightController*>(self
 void FlightController::task_battery(void* self) {
     auto* fc = static_cast<FlightController*>(self);
     const float v = fc->in_->battery_v;
-    if (v <= 0.0f) {
+    if (!(v > 0.0f)) {  // no reading, or not a number
         fc->battery_v_ = 0.0f;
     } else {
         if (fc->battery_v_ <= 0.0f) fc->battery_filter_.reset(v);
@@ -242,15 +280,22 @@ void FlightController::attitude_update() {
     rate_sp_.z = rc_.yaw * cfg_.max_rate_yaw;
 }
 
+uint16_t FlightController::consecutive_overruns() const {
+    const uint16_t sched_over = sched_.consecutive_overruns();
+    return in_->consecutive_overruns > sched_over ? in_->consecutive_overruns : sched_over;
+}
+
 void FlightController::rc_update() {
     FailsafeInputs fi;
     fi.now_us = in_->t_us;
     fi.last_valid_rc_us = last_valid_rc_us_;
     fi.rc_ever_valid = rc_ever_valid_;
     fi.battery_v = battery_v_;
-    const uint16_t sched_over = sched_.consecutive_overruns();
-    fi.consecutive_overruns = in_->consecutive_overruns > sched_over ? in_->consecutive_overruns : sched_over;
-    fi.gyro_ok = gyro_ok_;
+    const uint16_t overruns = consecutive_overruns();
+    fi.consecutive_overruns = overruns > overrun_peak_ ? overruns : overrun_peak_;
+    fi.gyro_ok = !gyro_fault_seen_;
+    overrun_peak_ = 0;
+    gyro_fault_seen_ = false;
     fi.motor_fault = arming_.armed() && motor_health_.faulted_mask() != 0;
     const FailsafeAction action = failsafe_.update(fi);
 
@@ -261,7 +306,7 @@ void FlightController::rc_update() {
     ai.rc_valid = rc_.valid && (failsafe_.flags() & kFsRcLoss) == 0;
     const float a = in_->accel.norm();
     // An unusable mixer geometry also blocks arming (reported as a sensor/health refusal).
-    ai.sensors_healthy = gyro_ok_ && a > 0.5f * kGravity && a < 1.5f * kGravity && mixer_.valid();
+    ai.sensors_healthy = fi.gyro_ok && a > 0.5f * kGravity && a < 1.5f * kGravity && mixer_.valid();
     ai.imu_calibrated = gyro_cal_done_;
     ai.failsafe_disarm = action == FailsafeAction::Disarm;
     arming_.update(ai);
